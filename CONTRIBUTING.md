@@ -25,3 +25,5 @@ holds.
    builds the package and uploads it to PyPI, then publishes the npm launcher in `packaging/npm` (also
    `openfix-cli`) at the same version. Both use trusted publishing, so no API token is stored. You don't need to
    edit `packaging/npm/package.json`: the workflow sets its version from the tag.
+
+Where each name is published and who owns it: [docs/registries.md](docs/registries.md).
