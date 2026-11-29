@@ -1,6 +1,7 @@
 name: Release
-# Publishing a GitHub release (tag vX.Y.Z) builds OpenFix and uploads it to PyPI with trusted publishing:
-# PyPI trusts this workflow through OIDC, so no API token is stored anywhere.
+# Publishing a GitHub release (tag vX.Y.Z) builds OpenFix and uploads it to PyPI, then publishes the npm
+# launcher (also called openfix-cli) at the same version. Both use trusted publishing: PyPI and npm trust
+# this workflow through OIDC, so no API token is stored anywhere.
 on:
   release:
     types: [published]
@@ -45,3 +46,32 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  npm:
+    # Runs after PyPI has the release, so `npx openfix-cli@X` always finds openfix-cli X on PyPI.
+    # One-time setup on npmjs.com: openfix-cli -> Settings -> Trusted Publisher -> GitHub Actions,
+    # repository markusweldon/openfix, workflow release.yml, environment npm.
+    needs: publish
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/openfix-cli
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packaging/npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Use an npm that supports trusted publishing (11.5.1 or later)
+        run: npm install -g npm@latest
+      - name: Set the package version from the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+      - run: npm publish --access public
