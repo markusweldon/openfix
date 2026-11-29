@@ -1,0 +1,18 @@
+{
+  "name": "openfix-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "openfix.dev: the OpenFix marketing site.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.1.12"
+  }
+}
