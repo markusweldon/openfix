@@ -198,33 +198,78 @@
         <div class="wrap">
           <p class="kicker mono">How it works</p>
           <h2 id="how-title">Six steps. Only one of them involves a model.</h2>
-          <ol class="steps">
+          <ol class="steps" id="steps">
             <li class="step reveal" data-hue="blue">
+              <div class="viz vz-ingest mono" aria-hidden="true">
+                <div class="srcs"><span class="src s1">semgrep.sarif</span><span class="src s2">snyk.json</span><span class="src s3">gitleaks.json</span></div>
+                <span class="pipe"><i></i><i></i><i></i></span>
+                <div class="norm">
+                  <span class="nrow"><em>tool</em> Gitleaks</span>
+                  <span class="nrow"><em>rule</em> aws-access-token</span>
+                  <span class="nrow"><em>match</em> <i class="raw">AKIA4QF7Z2…</i><i class="red">[redacted]</i></span>
+                </div>
+              </div>
               <span class="n mono">01</span>
               <h3>Ingest</h3>
               <p>Reports are detected and normalized into one finding model. Secrets are redacted, because reports are untrusted input.</p>
             </li>
             <li class="step reveal" data-hue="blue">
+              <div class="viz vz-policy mono" aria-hidden="true">
+                <span class="probe">sast · high · src/files.js</span>
+                <div class="rules">
+                  <span class="rl r1"><i>category: secrets</i><b class="a-skip">skip</b></span>
+                  <span class="rl r2"><i>path: **/auth/**</i><b class="a-propose">propose</b></span>
+                  <span class="rl r3"><i>sast, medium+</i><b class="a-autofix">autofix</b></span>
+                </div>
+              </div>
               <span class="n mono">02</span>
               <h3>Policy</h3>
               <p>The first matching rule in <code>openfix.yaml</code> decides <code>autofix</code>, <code>propose</code> or <code>skip</code>. Guards and budgets apply.</p>
             </li>
             <li class="step reveal" data-hue="blue">
+              <div class="viz vz-repro mono" aria-hidden="true">
+                <div class="lines"><i class="w1"></i><i class="w2"></i><i class="w3 bad"></i><i class="w4"></i><i class="w5"></i></div>
+                <span class="beam"></span>
+                <div class="rp-out">
+                  <span class="rp-ok">✔ reproduced</span>
+                  <span class="rp-cost">model may run</span>
+                </div>
+              </div>
               <span class="n mono">03</span>
               <h3>Reproduce</h3>
               <p>A fresh scan of the original code must still report the finding. If it doesn't, it's dropped <em>before</em> any model is called.</p>
             </li>
             <li class="step reveal" data-hue="violet">
+              <div class="viz vz-fix mono" aria-hidden="true">
+                <span class="who"><i></i>claude-opus-5-5 · edit_file src/files.js</span>
+                <span class="dl del">- var target = path.join(base, userPath);</span>
+                <span class="dl add"><span class="type">+ var target = path.resolve(base, String(userPath));</span><span class="caret"></span></span>
+                <span class="dl add a2"><span class="type">+ if (!target.startsWith(base + path.sep)) throw …</span></span>
+              </div>
               <span class="n mono">04</span>
               <h3>Fix</h3>
               <p>The model edits a disposable git worktree through a few policy-checked tools. Vulnerable direct dependencies are bumped with no model at all.</p>
             </li>
             <li class="step reveal" data-hue="lime">
+              <div class="viz vz-verify mono" aria-hidden="true">
+                <span class="ck c1"><i>rescan</i><b></b><em>✔</em></span>
+                <span class="ck c2"><i>tests</i><b></b><em>✔</em></span>
+                <span class="ck c3"><i>regression</i><b></b><em>✔</em></span>
+                <span class="ver">verified</span>
+              </div>
               <span class="n mono">05</span>
               <h3>Verify</h3>
               <p>Rescan, tests and a differential regression test run independently of the agent. The model is never asked if it worked.</p>
             </li>
             <li class="step reveal" data-hue="amber">
+              <div class="viz vz-ship mono" aria-hidden="true">
+                <div class="pr">
+                  <span class="pr-top"><span class="pr-badge">Draft</span><span class="pr-t">Fix path traversal in src/files.js</span></span>
+                  <span class="pr-m">✔ rescan ✔ tests ✔ regression · receipt 36cd2f68</span>
+                </div>
+                <div class="files"><span class="f1">patch.diff</span><span class="f2">receipt.json</span><span class="f3">openfix.sarif</span></div>
+                <span class="merge">merge: a person decides</span>
+              </div>
               <span class="n mono">06</span>
               <h3>Ship</h3>
               <p><code>patch.diff</code>, a signed <code>receipt.json</code>, SARIF <code>fixes[]</code> and, for verified autofixes, a draft PR. It never merges.</p>
@@ -432,38 +477,60 @@ budgets: { max_turns: 40, max_usd_per_fix: 3.0, max_usd_per_run: 25.0 }</code></
       <!-- RECEIPTS -->
       <section class="sec" id="receipts" aria-labelledby="rc-title">
         <div class="wrap rc-grid">
-          <div class="printer" id="printer">
-            <div class="slot-top" aria-hidden="true"></div>
-            <div class="paper" id="paper">
-              <div class="paper-in mono">
-                <p class="rc-c rc-b">OPENFIX · RECEIPT</p>
-                <p class="rc-c dim">in-toto Statement v1</p>
-                <p class="rc-hr"></p>
-                <p class="rc-row rc-b"><span>STATUS</span><span class="lime">VERIFIED ✔</span></p>
-                <p class="rc-hr"></p>
-                <p class="rc-row"><span>finding</span><span>Semgrep OSS</span></p>
-                <p class="rc-row"><span>rule</span><span>path-traversal…</span></p>
-                <p class="rc-row"><span>file</span><span>src/files.js:11</span></p>
-                <p class="rc-row"><span>policy</span><span>autofix</span></p>
-                <p class="rc-row"><span>rule</span><span>"code findings"</span></p>
-                <p class="rc-row"><span>base</span><span>9b3f760c</span></p>
-                <p class="rc-hr"></p>
-                <p class="rc-row"><span>model</span><span>claude-opus-5-5</span></p>
-                <p class="rc-row"><span>turns</span><span>9</span></p>
-                <p class="rc-row"><span>patch</span><span>+5 −2  src/files.js</span></p>
-                <p class="rc-hr"></p>
-                <p class="rc-row"><span>✔ rescan</span><span>gone, 0 new</span></p>
-                <p class="rc-row"><span>✔ tests</span><span>pass</span></p>
-                <p class="rc-row"><span>✔ regression</span><span>fail → pass</span></p>
-                <p class="rc-hr"></p>
-                <p class="rc-row rc-b"><span>COST</span><span>$0.41</span></p>
-                <p class="rc-hr"></p>
-                <p class="rc-c dim">subject sha256(patch.diff)</p>
-                <p class="rc-c">36cd2f68…</p>
-                <p class="rc-barcode" aria-hidden="true"></p>
-                <p class="rc-c dim">signed · sigstore</p>
+          <div class="att" id="att">
+            <span class="att-scan" aria-hidden="true"></span>
+            <div class="att-bar">
+              <span class="att-file mono">
+                <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="17.28" fill="#C6F432" /><path d="M45.77 30.4 A15 15 0 1 1 31 18" fill="none" stroke="#0A0E16" stroke-width="7" stroke-linecap="round" /><path d="M23.5 33.5 L30 40 L48.5 17" fill="none" stroke="#0A0E16" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                receipt.json
+              </span>
+              <span class="att-pill mono">in-toto · Statement v1</span>
+              <div class="att-view mono" role="tablist" aria-label="Receipt view">
+                <button role="tab" aria-selected="true" data-v="card" type="button">card</button>
+                <button role="tab" aria-selected="false" data-v="json" type="button">json</button>
               </div>
             </div>
+
+            <div class="att-panel" data-panel="card">
+              <div class="att-head">
+                <svg class="seal" viewBox="0 0 64 64" aria-hidden="true">
+                  <circle class="seal-bg" cx="32" cy="32" r="27" />
+                  <circle class="seal-ring" cx="32" cy="32" r="27" pathLength="100" />
+                  <path class="seal-check" d="M20 33 L28.5 41.5 L45 23" pathLength="100" />
+                </svg>
+                <div class="att-st">
+                  <p class="att-k mono">predicate.status</p>
+                  <p class="att-status">VERIFIED</p>
+                  <p class="att-sub mono">3 of 3 required checks passed</p>
+                </div>
+                <span class="att-signed mono"><i></i>sigstore <br />signed</span>
+              </div>
+
+              <div class="att-grid mono">
+                <div class="kv" data-c="blue"><span>finding</span><b>Semgrep OSS</b><em>path-traversal-path-join-var</em></div>
+                <div class="kv" data-c="blue"><span>location</span><b>src/files.js:11</b><em>base 9b3f760c</em></div>
+                <div class="kv" data-c="blue"><span>policy</span><b>autofix</b><em>rule "code findings"</em></div>
+                <div class="kv" data-c="violet"><span>author</span><b>claude-opus-5-5</b><em>9 turns · $0.41</em></div>
+              </div>
+
+              <div class="att-checks mono">
+                <div class="ev-head"><span>check</span><span>original</span><span></span><span>patched</span></div>
+                <div class="ev"><span class="ev-n">rescan</span><span class="ev-b bad">1 finding</span><span class="ev-x">→</span><span class="ev-a">0, none new</span><span class="ev-s">✔</span></div>
+                <div class="ev"><span class="ev-n">tests</span><span class="ev-b">pass</span><span class="ev-x">→</span><span class="ev-a">pass</span><span class="ev-s">✔</span></div>
+                <div class="ev"><span class="ev-n">regression</span><span class="ev-b warn">fails</span><span class="ev-x">→</span><span class="ev-a">passes</span><span class="ev-s">✔</span></div>
+              </div>
+
+              <div class="att-digest">
+                <div class="hashviz" id="hashviz" aria-hidden="true"></div>
+                <div class="mono att-dg">
+                  <p class="att-k">subject · sha256(patch.diff)</p>
+                  <p class="hash" id="hash">36cd2f68…</p>
+                  <p class="att-k">patch.diff <ins>+5</ins> <del>−2</del> · receipt.sigstore.json</p>
+                </div>
+              </div>
+            </div>
+
+            <pre class="att-panel att-json mono" data-panel="json" hidden><code id="att-json"></code></pre>
           </div>
           <div>
             <p class="kicker mono">Receipts</p>

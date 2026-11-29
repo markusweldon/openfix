@@ -610,19 +610,154 @@ function initTerm() {
 }
 initTerm();
 
-/* ---------------- receipt printer ---------------- */
-function initReceipt() {
-  const paper = $("#paper");
-  const printer = $("#printer");
-  if (!paper || !printer) return;
-  if (reduced) return paper.classList.add("printed");
-  onView(printer, () => {
-    printer.classList.add("printing");
-    requestAnimationFrame(() => paper.classList.add("printed"));
-    setTimeout(() => printer.classList.remove("printing"), 2700);
-  }, 0.4);
+/* ---------------- how it works: run the step loops only while on screen ---------------- */
+{
+  const steps = $("#steps");
+  if (steps && !reduced) {
+    new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) steps.classList.toggle("live", e.isIntersecting);
+      },
+      { threshold: 0.1 },
+    ).observe(steps);
+  }
 }
-initReceipt();
+
+/* ---------------- receipt: a signed attestation ---------------- */
+const RECEIPT = {
+  _type: "https://in-toto.io/Statement/v1",
+  subject: [{ name: "patch.diff", digest: { sha256: "36cd2f68..." } }],
+  predicateType: "https://github.com/markusweldon/openfix/receipt/v1",
+  predicate: {
+    status: "verified",
+    finding: { tool: "Semgrep OSS", rule_id: "path-traversal-path-join-var" },
+    policy: { decision: { action: "autofix", rule: "code findings" } },
+    repository: { base_commit: "9b3f760c..." },
+    patch: { files: [{ path: "src/files.js", added: 5, removed: 2 }] },
+    fixer: "agent",
+    author: { model: "anthropic:claude-opus-5-5", turns: 9, cost_usd: 0.41 },
+    checks: [
+      { name: "rescan", status: "passed" },
+      { name: "tests", status: "passed" },
+      { name: "regression_test", status: "passed" },
+    ],
+  },
+};
+
+function highlightJson(obj: unknown): string {
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return JSON.stringify(obj, null, 2)
+    .split("\n")
+    .map((line) => {
+      const html = esc(line).replace(
+        /("(?:[^"\\]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?)|([{}[\],])/g,
+        (m, str, colon, num, punct) =>
+          str
+            ? colon
+              ? `<span class="jk">${str}</span><span class="jp">:</span>`
+              : `<span class="js">${str}</span>`
+            : num
+              ? `<span class="jn">${num}</span>`
+              : punct
+                ? `<span class="jp">${punct}</span>`
+                : m,
+      );
+      return `<span class="jl">${html || " "}</span>`;
+    })
+    .join("");
+}
+
+/** A deterministic, mirrored 8x8 fingerprint of a string, like an identicon for the digest. */
+function fingerprint(box: HTMLElement, seed: string) {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+  const colors = ["var(--amber)", "var(--lime)", "var(--amber)", "var(--blue)"];
+  const half: { on: boolean; c: string }[][] = [];
+  for (let y = 0; y < 8; y++) {
+    half.push([]);
+    for (let x = 0; x < 4; x++) half[y].push({ on: rnd() > 0.45, c: colors[Math.floor(rnd() * colors.length)] });
+  }
+  const cells: HTMLElement[] = [];
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const cell = half[y][x < 4 ? x : 7 - x];
+      const i = document.createElement("i");
+      i.style.setProperty("--c", cell.c);
+      if (cell.on) i.dataset.on = "1";
+      box.appendChild(i);
+      cells.push(i);
+    }
+  }
+  return cells;
+}
+
+function initAttest() {
+  const att = $("#att");
+  if (!att) return;
+  const code = $("#att-json");
+  if (code) code.innerHTML = highlightJson(RECEIPT);
+  const json = $(".att-json", att)!;
+  const card = $('[data-panel="card"]', att)!;
+
+  // stagger order for the entrance
+  [".att-head", ".kv", ".ev-head", ".ev", ".att-digest"]
+    .flatMap((sel) => $$(sel, att))
+    .forEach((el, i) => el.style.setProperty("--i", String(i)));
+
+  const viz = $("#hashviz");
+  const cells = viz ? fingerprint(viz, "36cd2f68") : [];
+  const hash = $("#hash");
+  const finalHash = hash?.textContent ?? "";
+  const lightAll = () => cells.forEach((c) => c.dataset.on && c.classList.add("on"));
+
+  const tabs = $$<HTMLButtonElement>(".att-view button", att);
+  const show = (v: string) => {
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.v === v)));
+    card.hidden = v !== "card";
+    json.hidden = v !== "json";
+    if (v === "json" && !reduced) {
+      const lines = $$(".jl", json);
+      json.classList.add("typing");
+      lines.forEach((l) => l.classList.toggle("in", false));
+      lines.forEach((l, k) => setTimeout(() => l.classList.add("in"), 18 * k));
+    }
+  };
+  tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.v ?? "card")));
+
+  if (reduced) return lightAll();
+  att.classList.add("armed");
+  onView(
+    att,
+    () => {
+      att.style.setProperty("--h", `${att.offsetHeight}px`);
+      att.classList.add("play");
+      // the digest decodes from noise
+      if (hash) {
+        const HEX = "0123456789abcdef";
+        const t0 = performance.now() + 900;
+        const step = (now: number) => {
+          const p = Math.max(0, Math.min(1, (now - t0) / 900));
+          const fixed = Math.floor(p * 8);
+          const noise = Array.from({ length: 8 - fixed }, () => HEX[Math.floor(Math.random() * 16)]).join("");
+          hash.textContent = finalHash.slice(0, fixed) + noise + "…";
+          if (p < 1) requestAnimationFrame(step);
+          else hash.textContent = finalHash;
+        };
+        requestAnimationFrame(step);
+      }
+      // fingerprint cells light up in a shuffled order
+      const lit = cells.filter((c) => c.dataset.on).sort(() => Math.random() - 0.5);
+      lit.forEach((c, k) => setTimeout(() => c.classList.add("on"), 1000 + k * 22));
+    },
+    0.3,
+  );
+}
+initAttest();
 
 /* ---------------- weekly timeline ---------------- */
 {
