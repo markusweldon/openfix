@@ -1,6 +1,14 @@
 # Roadmap
 
-## 0.4 (this release, alpha)
+## 0.4.1 (this release, alpha)
+
+- Also on npm as `openfix-cli`: `npx openfix-cli fix report.sarif` runs OpenFix through uvx or pipx, and each npm
+  version runs the matching PyPI version
+- One GitHub release publishes to PyPI and npm, both with trusted publishing
+- Website at [openfix.dev](https://openfix.dev)
+- No changes to the `openfix` command itself
+
+## 0.4 (alpha)
 
 - Published on PyPI as `openfix-cli`: `pip install openfix-cli` (the command is still `openfix`)
 - One run can rescan with a different scanner per tool (`verify.scanner` as a mapping), e.g. Snyk Code and Semgrep

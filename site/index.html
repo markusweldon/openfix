@@ -102,7 +102,7 @@
               <div class="install-cmd" data-panel="pip"><span class="prompt">$</span> <code>pip install "openfix-cli[all]"</code><button class="copy" data-copy='pip install "openfix-cli[all]"' aria-label="Copy command">Copy</button></div>
               <div class="install-cmd" data-panel="uv" hidden><span class="prompt">$</span> <code>uv tool install "openfix-cli[all]"</code><button class="copy" data-copy='uv tool install "openfix-cli[all]"' aria-label="Copy command">Copy</button></div>
               <div class="install-cmd" data-panel="npx" hidden><span class="prompt">$</span> <code>npx openfix-cli --help</code><button class="copy" data-copy="npx openfix-cli --help" aria-label="Copy command">Copy</button></div>
-              <div class="install-cmd" data-panel="action" hidden><span class="prompt">-</span> <code>uses: markusweldon/openfix@v0.4.0</code><button class="copy" data-copy="uses: markusweldon/openfix@v0.4.0" aria-label="Copy line">Copy</button></div>
+              <div class="install-cmd" data-panel="action" hidden><span class="prompt">-</span> <code>uses: markusweldon/openfix@v0.4.1</code><button class="copy" data-copy="uses: markusweldon/openfix@v0.4.1" aria-label="Copy line">Copy</button></div>
             </div>
 
             <div class="cta">
@@ -576,7 +576,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install semgrep &amp;&amp; semgrep scan --config p/default --sarif -o semgrep.sarif || true
-      - uses: markusweldon/openfix@v0.4.0
+      - uses: markusweldon/openfix@v0.4.1
         with:
           reports: semgrep.sarif
           model: anthropic:claude-opus-5-5
