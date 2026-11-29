@@ -270,14 +270,14 @@ strong { font-weight: 700; color: var(--fg); }
 .step::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--hue); opacity: 0.8; }
 .step::after { content: ""; position: absolute; width: 180px; height: 180px; right: -60px; top: -80px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--hue) 16%, transparent), transparent 70%); }
 .step .n { color: var(--hue); font-size: 13px; }
-.step h3 { margin: 8px 0 6px; }
+.step h3 { margin: 8px 0 0; }
 .step p { margin: 0; font-size: 15px; }
 .step:nth-child(2) { transition-delay: 0.06s; } .step:nth-child(3) { transition-delay: 0.12s; } .step:nth-child(4) { transition-delay: 0.18s; } .step:nth-child(5) { transition-delay: 0.24s; } .step:nth-child(6) { transition-delay: 0.3s; }
 
 /* step visuals: base styles are the finished frame; the loop animates into it */
 .viz {
   --T: 7s; --off: 0s;
-  position: relative; z-index: 1; height: 128px; margin: -4px -6px 16px; padding: 12px; border-radius: 11px;
+  position: relative; z-index: 1; height: 128px; margin: 14px -6px 14px; padding: 12px; border-radius: 11px;
   background: var(--ink); border: 1px solid var(--line); overflow: hidden; font-size: 11px; line-height: 1.3; color: var(--muted);
 }
 .step:nth-child(2) .viz { --off: -1.1s; } .step:nth-child(3) .viz { --off: -2.3s; } .step:nth-child(4) .viz { --off: -0.6s; }

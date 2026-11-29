@@ -1,0 +1,38 @@
+# The `openfix` name on PyPI. It holds no code: it depends on openfix-cli, so `pip install openfix`
+# installs the real tool, and nobody else can publish a lookalike under this name.
+# Publish it with .github/workflows/publish-alias.yml. It only needs a new release if the extras change.
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "openfix"
+version = "0.4.0"
+description = "Alias for openfix-cli: installs the OpenFix security remediation agent."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Markus Weldon" }]
+keywords = ["security", "remediation", "sarif", "appsec", "autofix"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = ["openfix-cli>=0.4.0"]
+
+[project.optional-dependencies]
+anthropic = ["openfix-cli[anthropic]>=0.4.0"]
+openai = ["openfix-cli[openai]>=0.4.0"]
+gemini = ["openfix-cli[gemini]>=0.4.0"]
+all = ["openfix-cli[all]>=0.4.0"]
+
+[project.urls]
+Homepage = "https://openfix.dev"
+Source = "https://github.com/markusweldon/openfix"
+Package = "https://pypi.org/project/openfix-cli/"
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true

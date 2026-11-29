@@ -200,6 +200,8 @@
           <h2 id="how-title">Six steps. Only one of them involves a model.</h2>
           <ol class="steps" id="steps">
             <li class="step reveal" data-hue="blue">
+              <span class="n mono">01</span>
+              <h3>Ingest</h3>
               <div class="viz vz-ingest mono" aria-hidden="true">
                 <div class="srcs"><span class="src s1">semgrep.sarif</span><span class="src s2">snyk.json</span><span class="src s3">gitleaks.json</span></div>
                 <span class="pipe"><i></i><i></i><i></i></span>
@@ -209,11 +211,11 @@
                   <span class="nrow"><em>match</em> <i class="raw">AKIA4QF7Z2…</i><i class="red">[redacted]</i></span>
                 </div>
               </div>
-              <span class="n mono">01</span>
-              <h3>Ingest</h3>
               <p>Reports are detected and normalized into one finding model. Secrets are redacted, because reports are untrusted input.</p>
             </li>
             <li class="step reveal" data-hue="blue">
+              <span class="n mono">02</span>
+              <h3>Policy</h3>
               <div class="viz vz-policy mono" aria-hidden="true">
                 <span class="probe">sast · high · src/files.js</span>
                 <div class="rules">
@@ -222,11 +224,11 @@
                   <span class="rl r3"><i>sast, medium+</i><b class="a-autofix">autofix</b></span>
                 </div>
               </div>
-              <span class="n mono">02</span>
-              <h3>Policy</h3>
               <p>The first matching rule in <code>openfix.yaml</code> decides <code>autofix</code>, <code>propose</code> or <code>skip</code>. Guards and budgets apply.</p>
             </li>
             <li class="step reveal" data-hue="blue">
+              <span class="n mono">03</span>
+              <h3>Reproduce</h3>
               <div class="viz vz-repro mono" aria-hidden="true">
                 <div class="lines"><i class="w1"></i><i class="w2"></i><i class="w3 bad"></i><i class="w4"></i><i class="w5"></i></div>
                 <span class="beam"></span>
@@ -235,33 +237,33 @@
                   <span class="rp-cost">model may run</span>
                 </div>
               </div>
-              <span class="n mono">03</span>
-              <h3>Reproduce</h3>
               <p>A fresh scan of the original code must still report the finding. If it doesn't, it's dropped <em>before</em> any model is called.</p>
             </li>
             <li class="step reveal" data-hue="violet">
+              <span class="n mono">04</span>
+              <h3>Fix</h3>
               <div class="viz vz-fix mono" aria-hidden="true">
                 <span class="who"><i></i>claude-opus-5-5 · edit_file src/files.js</span>
                 <span class="dl del">- var target = path.join(base, userPath);</span>
                 <span class="dl add"><span class="type">+ var target = path.resolve(base, String(userPath));</span><span class="caret"></span></span>
                 <span class="dl add a2"><span class="type">+ if (!target.startsWith(base + path.sep)) throw …</span></span>
               </div>
-              <span class="n mono">04</span>
-              <h3>Fix</h3>
               <p>The model edits a disposable git worktree through a few policy-checked tools. Vulnerable direct dependencies are bumped with no model at all.</p>
             </li>
             <li class="step reveal" data-hue="lime">
+              <span class="n mono">05</span>
+              <h3>Verify</h3>
               <div class="viz vz-verify mono" aria-hidden="true">
                 <span class="ck c1"><i>rescan</i><b></b><em>✔</em></span>
                 <span class="ck c2"><i>tests</i><b></b><em>✔</em></span>
                 <span class="ck c3"><i>regression</i><b></b><em>✔</em></span>
                 <span class="ver">verified</span>
               </div>
-              <span class="n mono">05</span>
-              <h3>Verify</h3>
               <p>Rescan, tests and a differential regression test run independently of the agent. The model is never asked if it worked.</p>
             </li>
             <li class="step reveal" data-hue="amber">
+              <span class="n mono">06</span>
+              <h3>Ship</h3>
               <div class="viz vz-ship mono" aria-hidden="true">
                 <div class="pr">
                   <span class="pr-top"><span class="pr-badge">Draft</span><span class="pr-t">Fix path traversal in src/files.js</span></span>
@@ -270,8 +272,6 @@
                 <div class="files"><span class="f1">patch.diff</span><span class="f2">receipt.json</span><span class="f3">openfix.sarif</span></div>
                 <span class="merge">merge: a person decides</span>
               </div>
-              <span class="n mono">06</span>
-              <h3>Ship</h3>
               <p><code>patch.diff</code>, a signed <code>receipt.json</code>, SARIF <code>fixes[]</code> and, for verified autofixes, a draft PR. It never merges.</p>
             </li>
           </ol>
