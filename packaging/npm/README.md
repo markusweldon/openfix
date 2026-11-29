@@ -20,7 +20,8 @@ uv), so you need one of those installed. Python users can skip it:
 pip install "openfix-cli[all]"
 ```
 
-Set `OPENFIX_SPEC` to pin a version, for example `OPENFIX_SPEC="openfix-cli[all]==0.4.0"`.
+Each version of this package runs the same version of OpenFix, so `npx openfix-cli@0.4.0` runs OpenFix 0.4.0.
+Set `OPENFIX_SPEC` to run something else, for example `OPENFIX_SPEC="openfix-cli[all]>=0.4"`.
 
 - Site: <https://openfix.dev>
 - Docs and source: <https://github.com/markusweldon/openfix>

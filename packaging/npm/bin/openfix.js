@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Runs the OpenFix CLI, which is a Python package (openfix-cli on PyPI), through uvx or pipx.
 // Every argument is passed through unchanged, and the exit code is OpenFix's.
+// It runs the OpenFix release with this package's version, so `npx openfix-cli@X` always runs OpenFix X.
 import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
-const SPEC = process.env.OPENFIX_SPEC || "openfix-cli[all]";
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const SPEC = process.env.OPENFIX_SPEC || `openfix-cli[all]==${version}`;
 const args = process.argv.slice(2);
 
 const has = (cmd) => spawnSync(cmd, ["--version"], { stdio: "ignore", shell: process.platform === "win32" }).status === 0;

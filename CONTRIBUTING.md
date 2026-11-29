@@ -22,4 +22,6 @@ holds.
 1. Bump `__version__` in `src/openfix/__init__.py`, and the version in the README's GitHub Action example.
 2. Merge to `main` once CI passes.
 3. Publish a GitHub release tagged `v<version>`. The `Release` workflow checks that the tag matches `__version__`,
-   builds the package and uploads it to PyPI through trusted publishing, so no API token is stored.
+   builds the package and uploads it to PyPI, then publishes the npm launcher in `packaging/npm` (also
+   `openfix-cli`) at the same version. Both use trusted publishing, so no API token is stored. You don't need to
+   edit `packaging/npm/package.json`: the workflow sets its version from the tag.
