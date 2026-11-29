@@ -1,4 +1,4 @@
-# openfix
+# openfix-cli
 
 **Turn scanner findings into verified fixes, with any model, under your policy.**
 
@@ -8,12 +8,12 @@ patch without trusting the model. A fix only counts when the scanner, your tests
 agree, and every fix ships with a signed receipt.
 
 ```bash
-npx openfix plan semgrep.sarif     # what your policy will do with each finding; no model calls
-npx openfix fix  semgrep.sarif     # fix, verify, and write receipts
+npx openfix-cli plan semgrep.sarif     # what your policy will do with each finding; no model calls
+npx openfix-cli fix  semgrep.sarif     # fix, verify, and write receipts
 ```
 
 OpenFix itself is a Python tool, published on PyPI as [`openfix-cli`](https://pypi.org/project/openfix-cli/).
-This package is a launcher: it runs it through [`uvx`](https://docs.astral.sh/uv/) (or `pipx` if you don't have
+This npm package is a launcher with the same name as the Python package: it runs it through [`uvx`](https://docs.astral.sh/uv/) (or `pipx` if you don't have
 uv), so you need one of those installed. Python users can skip it:
 
 ```bash

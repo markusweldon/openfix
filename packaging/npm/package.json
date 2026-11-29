@@ -1,15 +1,37 @@
 {
-  "name": "openfix",
+  "name": "openfix-cli",
   "version": "0.4.0",
   "description": "Turn scanner findings into verified fixes, with any model, under your policy. Runs the OpenFix CLI through uvx or pipx.",
-  "keywords": ["security", "remediation", "sarif", "appsec", "autofix", "semgrep", "snyk", "codeql", "llm"],
+  "keywords": [
+    "security",
+    "remediation",
+    "sarif",
+    "appsec",
+    "autofix",
+    "semgrep",
+    "snyk",
+    "codeql",
+    "llm"
+  ],
   "homepage": "https://openfix.dev",
   "bugs": "https://github.com/markusweldon/openfix/issues",
-  "repository": { "type": "git", "url": "git+https://github.com/markusweldon/openfix.git", "directory": "packaging/npm" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/markusweldon/openfix.git",
+    "directory": "packaging/npm"
+  },
   "license": "MIT",
   "author": "Markus Weldon",
   "type": "module",
-  "bin": { "openfix": "bin/openfix.js" },
-  "files": ["bin/", "README.md", "LICENSE"],
-  "engines": { "node": ">=18" }
+  "bin": {
+    "openfix": "bin/openfix.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
 }
