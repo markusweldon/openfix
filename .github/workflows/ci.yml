@@ -1,8 +1,12 @@
 name: CI
+# Skipped when a change only touches the marketing site (site/ is built and checked by Vercel).
+# A change to site/ plus anything else still runs everything.
 on:
   push:
     branches: [main]
+    paths-ignore: ["site/**"]
   pull_request:
+    paths-ignore: ["site/**"]
 permissions:
   contents: read
 jobs:
