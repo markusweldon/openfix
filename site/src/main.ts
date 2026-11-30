@@ -86,14 +86,142 @@ for (const btn of $$<HTMLButtonElement>(".copy")) {
   for (const el of $$(".reveal")) reduced ? el.classList.add("in") : io.observe(el);
 }
 
-/* ---------------- marquee: duplicate content for a seamless loop ---------------- */
-for (const row of $$(".marquee-row")) {
-  for (const child of Array.from(row.children)) {
-    const c = child.cloneNode(true) as HTMLElement;
-    c.setAttribute("aria-hidden", "true");
-    row.appendChild(c);
+/* ---------------- bring your own: scanner report in, model of your choice writes the fix ---------------- */
+function initByo() {
+  const map = $("#byo");
+  const svg = $<SVGSVGElement>("#byo-wires");
+  const hub = $("#byo-hub");
+  const step = $("#byo-step");
+  const caption = $("#byo-caption");
+  if (!map || !svg || !hub || !step || !caption) return;
+  const ins = $$("#byo .byo-in li");
+  const outs = $$("#byo .byo-out li");
+  const NS = "http://www.w3.org/2000/svg";
+  const wires = new Map<HTMLElement, { base: SVGPathElement; live: SVGPathElement }>();
+  const lit = new Set<HTMLElement>(); // what is lit now, so a redraw (resize, fonts loading) keeps it lit
+
+  // One wire per chip, from the chip to the hub (scanners) or from the hub to the chip (models).
+  const draw = () => {
+    svg.replaceChildren();
+    wires.clear();
+    const m = map.getBoundingClientRect();
+    const h = hub.querySelector("svg")!.getBoundingClientRect();
+    const stacked = getComputedStyle(map).gridTemplateColumns.split(" ").length === 1;
+    // A vertical line has a zero-width box, and a glow filter then hides it entirely: no glow when stacked.
+    svg.classList.toggle("stacked", stacked);
+    const hubBox = hub.getBoundingClientRect();
+    const hx = h.left + h.width / 2 - m.left;
+    const hy = h.top + h.height / 2 - m.top;
+    const shared: Partial<Record<"in" | "out", { base: SVGPathElement; live: SVGPathElement }>> = {};
+    const add = (li: HTMLElement, side: "in" | "out") => {
+      if (stacked && shared[side]) {
+        wires.set(li, shared[side]!);
+        return;
+      }
+      const r = (stacked ? li.parentElement! : li).getBoundingClientRect();
+      let d: string;
+      if (stacked) {
+        const x = r.left + r.width / 2 - m.left;
+        const y = side === "in" ? r.bottom - m.top : r.top - m.top;
+        const hy2 = side === "in" ? h.top - m.top : hubBox.bottom - m.top; // below the hub's labels
+        const mid = (y + hy2) / 2;
+        d = side === "in" ? `M${x},${y} C${x},${mid} ${hx},${mid} ${hx},${hy2}` : `M${hx},${hy2} C${hx},${mid} ${x},${mid} ${x},${y}`;
+      } else {
+        const y = r.top + r.height / 2 - m.top;
+        const x = side === "in" ? r.right - m.left : r.left - m.left;
+        const hx2 = side === "in" ? h.left - m.left : h.right - m.left;
+        const mid = (x + hx2) / 2;
+        d = side === "in" ? `M${x},${y} C${mid},${y} ${mid},${hy} ${hx2},${hy}` : `M${hx2},${hy} C${mid},${hy} ${mid},${y} ${x},${y}`;
+      }
+      const base = document.createElementNS(NS, "path");
+      base.setAttribute("d", d);
+      base.setAttribute("class", "base");
+      const live = document.createElementNS(NS, "path");
+      live.setAttribute("d", d);
+      live.setAttribute("pathLength", "1");
+      live.setAttribute("class", `live ${side}`);
+      svg.append(base, live);
+      wires.set(li, { base, live });
+      if (stacked) shared[side] = { base, live };
+    };
+    ins.forEach((li) => add(li, "in"));
+    outs.forEach((li) => add(li, "out"));
+    for (const li of lit) wires.get(li)?.live.classList.add("on");
+  };
+  draw();
+  new ResizeObserver(() => draw()).observe(map);
+  document.fonts?.ready.then(draw);
+
+  type Part = [string, string?];
+  const say = (parts: Part[]) => {
+    const p = document.createElement("span");
+    p.className = "bc";
+    for (const [t, c] of parts) {
+      const s = document.createElement("span");
+      s.textContent = t;
+      if (c) s.className = c;
+      p.append(s);
+    }
+    caption.replaceChildren(p);
+  };
+  // Real pairings: which scanner's report, and which model writes the fix.
+  const COMBOS: [string, string, string, string][] = [
+    ["snyk", "claude", "Snyk Code report", "Claude"],
+    ["semgrep", "openai", "Semgrep SARIF", "GPT-5"],
+    ["github", "gemini", "CodeQL alert", "Gemini"],
+    ["trivy", "ollama", "Trivy report", "a local model, so code never leaves"],
+    ["sarif", "compat", "any SARIF file", "any OpenAI-compatible API"],
+  ];
+  const byKey = (list: HTMLElement[], k: string) => list.find((li) => li.dataset.k === k)!;
+  const light = (li: HTMLElement, on: boolean) => {
+    if (on) lit.add(li);
+    else lit.delete(li);
+    li.classList.toggle("on", on);
+    wires.get(li)?.live.classList.toggle("on", on);
+  };
+
+  if (reduced) {
+    const [a, b, s, mdl] = COMBOS[0];
+    light(byKey(ins, a), true);
+    light(byKey(outs, b), true);
+    hub.classList.add("done");
+    step.textContent = "verified";
+    say([[`${s} `, "b"], ["→ OpenFix → fix by "], [mdl, "v"], [" → "], ["✔ verified", "l"]]);
+    return;
   }
+
+  const vis = visibility(map);
+  (async () => {
+    for (;;) {
+      for (const [a, b, src, mdl] of COMBOS) {
+        await whenShown(vis);
+        const inLi = byKey(ins, a);
+        const outLi = byKey(outs, b);
+        light(inLi, true);
+        say([[`${src} `, "b"], ["→ OpenFix"]]);
+        step.textContent = "reading the report";
+        await sleep(1000);
+        hub.classList.add("busy");
+        step.textContent = "policy · reproduce";
+        await sleep(1100);
+        light(outLi, true);
+        step.textContent = "fix";
+        say([[`${src} `, "b"], ["→ OpenFix → fix by "], [mdl, "v"]]);
+        await sleep(1300);
+        hub.classList.replace("busy", "done");
+        step.textContent = "verified";
+        say([[`${src} `, "b"], ["→ OpenFix → fix by "], [mdl, "v"], [" → "], ["✔ verified", "l"]]);
+        await sleep(2200);
+        light(inLi, false);
+        light(outLi, false);
+        hub.classList.remove("done");
+        step.textContent = "policy · fix · verify";
+        await sleep(600);
+      }
+    }
+  })();
 }
+initByo();
 
 /* ---------------- hero: live pipeline ---------------- */
 type Check = "ok" | "bad" | "na";
