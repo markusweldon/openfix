@@ -263,8 +263,9 @@ strong { font-weight: 700; color: var(--fg); }
 .byo .kicker { color: var(--dim); }
 .byo h2 { margin-bottom: 0.4em; }
 .byo .violet { color: var(--violet); }
+.byo .lime { color: var(--lime); }
 .byo-sub { max-width: 620px; margin: 0 auto; color: var(--muted); }
-.byo-map { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 28px 110px; max-width: 980px; margin: 44px auto 0; }
+.byo-map { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px) minmax(0, 1fr); align-items: center; gap: 28px 56px; max-width: 1120px; margin: 44px auto 0; }
 .byo-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
 .byo-wires path { fill: none; stroke-width: 1.5; stroke-linecap: round; }
 .byo-wires .base { stroke: var(--line-2); }
@@ -289,27 +290,52 @@ strong { font-weight: 700; color: var(--fg); }
 .byo-ico.line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .byo-col li.on { color: var(--fg); border-color: var(--hue); background: color-mix(in srgb, var(--hue) 7%, var(--ink-2)); box-shadow: 0 0 28px color-mix(in srgb, var(--hue) 22%, transparent); }
 .byo-col li.on .byo-ico { color: var(--hue); }
-.byo-hub { position: relative; z-index: 1; display: grid; justify-items: center; gap: 8px; width: 132px; }
-.byo-hub svg { width: 76px; height: 76px; border-radius: 21px; transition: box-shadow 0.4s, transform 0.4s; }
-.byo-hub-name { font-weight: 700; font-size: 16px; }
-.byo-hub-step { font-size: 11px; color: var(--dim); text-align: center; min-height: 1.4em; transition: color 0.3s; }
-.byo-hub.busy svg { box-shadow: 0 0 0 6px rgba(198, 244, 50, 0.08), 0 0 40px rgba(191, 162, 255, 0.35); }
-.byo-hub.busy .byo-hub-step { color: var(--violet); }
-.byo-hub.done svg { box-shadow: 0 0 0 8px rgba(198, 244, 50, 0.12), 0 0 54px rgba(198, 244, 50, 0.45); transform: scale(1.04); }
-.byo-hub.done .byo-hub-step { color: var(--lime); }
-.byo-caption { margin: 34px auto 0; min-height: 3em; max-width: 760px; text-align: center; font-size: 14px; color: var(--muted); }
-.byo-caption .bc { animation: logIn 0.35s ease-out; display: inline; }
-.byo-caption .b { color: var(--blue); } .byo-caption .v { color: var(--violet); } .byo-caption .l { color: var(--lime); }
+/* The fix card in the middle: the finding lands, the model writes the patch, OpenFix proves it. */
+.byo-hub {
+  position: relative; z-index: 1; width: 100%; display: grid; gap: 10px; padding: 14px; border-radius: 16px;
+  border: 1px solid var(--line-2); background: var(--ink); box-shadow: 0 30px 80px -40px rgba(0, 0, 0, 0.9);
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+.byo-hub.done { border-color: rgba(198, 244, 50, 0.55); box-shadow: 0 0 0 1px rgba(198, 244, 50, 0.15), 0 0 60px -12px rgba(198, 244, 50, 0.45); }
+.fx-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+.fx-head svg { width: 22px; height: 22px; flex: none; }
+.fx-state { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--dim); }
+.byo-hub.done .fx-state { color: var(--lime); }
+.fx-finding {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; padding: 9px 10px; border-radius: 10px; font-size: 12px;
+  background: var(--ink-2); border: 1px solid var(--line); opacity: 0.25; transition: opacity 0.4s, border-color 0.4s;
+}
+.fx-finding.on { opacity: 1; border-color: rgba(125, 178, 255, 0.45); }
+.fx-tool { color: var(--blue); font-weight: 700; }
+.fx-sev { color: var(--red); background: rgba(255, 123, 114, 0.13); padding: 0 6px; border-radius: 5px; }
+.fx-what { color: var(--fg); }
+.fx-where { color: var(--dim); flex-basis: 100%; }
+.fx-diff { display: grid; gap: 2px; padding: 8px 0; border-radius: 10px; font-size: 12px; background: var(--ink-2); border: 1px solid var(--line); min-height: 5.2em; align-content: start; }
+.fx-del, .fx-add { padding: 2px 10px; white-space: pre; overflow: hidden; text-overflow: ellipsis; min-height: 1.6em; }
+.fx-del { color: var(--muted); transition: color 0.3s, background 0.3s; }
+.fx-del::before { content: "  "; }
+.fx-del.on { color: #ffb3ad; background: rgba(255, 123, 114, 0.12); text-decoration: line-through; text-decoration-color: rgba(255, 123, 114, 0.7); }
+.fx-del.on::before { content: "- "; text-decoration: none; display: inline-block; }
+.fx-add { display: none; color: var(--lime-2); background: rgba(198, 244, 50, 0.08); }
+.fx-add.on { display: block; }
+.fx-add::before { content: "+ "; }
+.fx-by { min-height: 1.4em; font-size: 11px; color: var(--violet); }
+.fx-proof { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-proof b { font-weight: 500; font-size: 11px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--dim); transition: all 0.3s; }
+.fx-proof b.ok { background: var(--lime); color: var(--ink); border-color: var(--lime); }
+.fx-proof b.ok::before { content: "✔ "; }
+.fx-result {
+  padding: 8px 10px; border-radius: 9px; text-align: center; font-size: 12.5px; font-weight: 700; background: var(--lime); color: var(--ink);
+  opacity: 0; transform: translateY(4px) scale(0.97); transition: opacity 0.35s, transform 0.4s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.fx-result.on { opacity: 1; transform: none; }
 @media (max-width: 760px) {
   .byo { padding: 64px 0 56px; }
   .byo-map { grid-template-columns: 1fr; gap: 34px; }
   .byo-col { grid-template-columns: 1fr 1fr; justify-items: stretch; gap: 8px; }
   .byo-col li { max-width: none; padding: 9px 10px; gap: 9px; font-size: 13px; }
   .byo-col li small { font-size: 10px; }
-  .byo-hub { justify-self: center; }
   .byo-col li:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .byo-hub svg { width: 60px; height: 60px; border-radius: 17px; }
-  .byo-caption { font-size: 12.5px; margin-top: 26px; }
 }
 
 /* ---------- sections ---------- */

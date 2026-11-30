@@ -86,30 +86,27 @@ for (const btn of $$<HTMLButtonElement>(".copy")) {
   for (const el of $$(".reveal")) reduced ? el.classList.add("in") : io.observe(el);
 }
 
-/* ---------------- bring your own: scanner report in, model of your choice writes the fix ---------------- */
+/* ---------------- bring your own: your scanner finds it, any model fixes it, OpenFix proves it ---------------- */
 function initByo() {
   const map = $("#byo");
   const svg = $<SVGSVGElement>("#byo-wires");
   const hub = $("#byo-hub");
-  const step = $("#byo-step");
-  const caption = $("#byo-caption");
-  if (!map || !svg || !hub || !step || !caption) return;
+  if (!map || !svg || !hub) return;
   const ins = $$("#byo .byo-in li");
   const outs = $$("#byo .byo-out li");
   const NS = "http://www.w3.org/2000/svg";
   const wires = new Map<HTMLElement, { base: SVGPathElement; live: SVGPathElement }>();
   const lit = new Set<HTMLElement>(); // what is lit now, so a redraw (resize, fonts loading) keeps it lit
 
-  // One wire per chip, from the chip to the hub (scanners) or from the hub to the chip (models).
+  // One wire per chip, between the chip and the fix card. On phones the map stacks, so there is one
+  // shared wire in (from the scanner grid) and one out (to the model grid).
   const draw = () => {
     svg.replaceChildren();
     wires.clear();
     const m = map.getBoundingClientRect();
-    const h = hub.querySelector("svg")!.getBoundingClientRect();
+    const h = hub.getBoundingClientRect();
     const stacked = getComputedStyle(map).gridTemplateColumns.split(" ").length === 1;
-    // A vertical line has a zero-width box, and a glow filter then hides it entirely: no glow when stacked.
-    svg.classList.toggle("stacked", stacked);
-    const hubBox = hub.getBoundingClientRect();
+    svg.classList.toggle("stacked", stacked); // a vertical line has a zero-width box, and a glow filter would hide it
     const hx = h.left + h.width / 2 - m.left;
     const hy = h.top + h.height / 2 - m.top;
     const shared: Partial<Record<"in" | "out", { base: SVGPathElement; live: SVGPathElement }>> = {};
@@ -123,15 +120,15 @@ function initByo() {
       if (stacked) {
         const x = r.left + r.width / 2 - m.left;
         const y = side === "in" ? r.bottom - m.top : r.top - m.top;
-        const hy2 = side === "in" ? h.top - m.top : hubBox.bottom - m.top; // below the hub's labels
-        const mid = (y + hy2) / 2;
-        d = side === "in" ? `M${x},${y} C${x},${mid} ${hx},${mid} ${hx},${hy2}` : `M${hx},${hy2} C${hx},${mid} ${x},${mid} ${x},${y}`;
+        const edge = side === "in" ? h.top - m.top : h.bottom - m.top;
+        const mid = (y + edge) / 2;
+        d = side === "in" ? `M${x},${y} C${x},${mid} ${hx},${mid} ${hx},${edge}` : `M${hx},${edge} C${hx},${mid} ${x},${mid} ${x},${y}`;
       } else {
         const y = r.top + r.height / 2 - m.top;
         const x = side === "in" ? r.right - m.left : r.left - m.left;
-        const hx2 = side === "in" ? h.left - m.left : h.right - m.left;
-        const mid = (x + hx2) / 2;
-        d = side === "in" ? `M${x},${y} C${mid},${y} ${mid},${hy} ${hx2},${hy}` : `M${hx2},${hy} C${mid},${hy} ${mid},${y} ${x},${y}`;
+        const edge = side === "in" ? h.left - m.left : h.right - m.left;
+        const mid = (x + edge) / 2;
+        d = side === "in" ? `M${x},${y} C${mid},${y} ${mid},${hy} ${edge},${hy}` : `M${edge},${hy} C${mid},${hy} ${mid},${y} ${x},${y}`;
       }
       const base = document.createElementNS(NS, "path");
       base.setAttribute("d", d);
@@ -152,76 +149,144 @@ function initByo() {
   new ResizeObserver(() => draw()).observe(map);
   document.fonts?.ready.then(draw);
 
-  type Part = [string, string?];
-  const say = (parts: Part[]) => {
-    const p = document.createElement("span");
-    p.className = "bc";
-    for (const [t, c] of parts) {
-      const s = document.createElement("span");
-      s.textContent = t;
-      if (c) s.className = c;
-      p.append(s);
-    }
-    caption.replaceChildren(p);
-  };
-  // Real pairings: which scanner's report, and which model writes the fix.
-  const COMBOS: [string, string, string, string][] = [
-    ["snyk", "claude", "Snyk Code report", "Claude"],
-    ["semgrep", "openai", "Semgrep SARIF", "GPT-5"],
-    ["github", "gemini", "CodeQL alert", "Gemini"],
-    ["trivy", "ollama", "Trivy report", "a local model, so code never leaves"],
-    ["sarif", "compat", "any SARIF file", "any OpenAI-compatible API"],
-  ];
-  const byKey = (list: HTMLElement[], k: string) => list.find((li) => li.dataset.k === k)!;
   const light = (li: HTMLElement, on: boolean) => {
     if (on) lit.add(li);
     else lit.delete(li);
     li.classList.toggle("on", on);
     wires.get(li)?.live.classList.toggle("on", on);
   };
+  const byKey = (list: HTMLElement[], k: string) => list.find((li) => li.dataset.k === k)!;
+
+  // The fix card.
+  const el = (sel: string) => $(sel, hub)!;
+  const stateEl = el(".fx-state");
+  const finding = el(".fx-finding");
+  const fTool = el(".fx-tool");
+  const fWhat = el(".fx-what");
+  const fWhere = el(".fx-where");
+  const del = el(".fx-del");
+  const adds = $$(".fx-add", hub);
+  const by = el(".fx-by");
+  const proofs = $$(".fx-proof b", hub);
+  const result = el(".fx-result");
+
+  interface Fix {
+    scanner: string;
+    model: string;
+    tool: string;
+    what: string;
+    where: string;
+    before: string;
+    after: string[];
+    by: string;
+  }
+  // Realistic pairings: a different kind of bug from each scanner, fixed by a different model.
+  const FIXES: Fix[] = [
+    { scanner: "snyk", model: "claude", tool: "Snyk Code", what: "Command injection", where: "src/exec.js:9",
+      before: 'exec("ping -c 1 " + host);', after: ['execFile("ping", ["-c", "1", host]);'], by: "patch by Claude" },
+    { scanner: "semgrep", model: "openai", tool: "Semgrep", what: "Path traversal", where: "src/files.js:11",
+      before: "target = path.join(base, userPath);", after: ["target = path.resolve(base, userPath);", "if (!target.startsWith(base)) throw …"], by: "patch by GPT-5" },
+    { scanner: "github", model: "gemini", tool: "CodeQL", what: "SQL injection", where: "src/db/query.js:5",
+      before: 'db.query("… WHERE id = " + id);', after: ['db.query("… WHERE id = ?", [id]);'], by: "patch by Gemini" },
+    { scanner: "trivy", model: "ollama", tool: "Trivy", what: "Container runs as root", where: "Dockerfile:12",
+      before: "USER root", after: ["USER node"], by: "patch by a local model · code never leaves" },
+    { scanner: "sarif", model: "compat", tool: "Bandit SARIF", what: "Unsafe YAML load", where: "app/config.py:14",
+      before: "cfg = yaml.load(raw)", after: ["cfg = yaml.safe_load(raw)"], by: "patch by DeepSeek · OpenAI-compatible API" },
+  ];
+
+  const clear = () => {
+    hub.classList.remove("done");
+    finding.classList.remove("on");
+    del.classList.remove("on");
+    adds.forEach((a) => {
+      a.classList.remove("on");
+      a.textContent = "";
+    });
+    by.textContent = "";
+    proofs.forEach((p) => p.classList.remove("ok"));
+    result.classList.remove("on");
+  };
+  const load = (f: Fix) => {
+    fTool.textContent = f.tool;
+    fWhat.textContent = f.what;
+    fWhere.textContent = f.where;
+    del.textContent = f.before;
+  };
+  const finish = (f: Fix) => {
+    load(f);
+    finding.classList.add("on");
+    del.classList.add("on");
+    f.after.forEach((line, i) => {
+      adds[i].textContent = line;
+      adds[i].classList.add("on");
+    });
+    by.textContent = f.by;
+    proofs.forEach((p) => p.classList.add("ok"));
+    result.classList.add("on");
+    hub.classList.add("done");
+    stateEl.textContent = "verified";
+  };
 
   if (reduced) {
-    const [a, b, s, mdl] = COMBOS[0];
-    light(byKey(ins, a), true);
-    light(byKey(outs, b), true);
-    hub.classList.add("done");
-    step.textContent = "verified";
-    say([[`${s} `, "b"], ["→ OpenFix → fix by "], [mdl, "v"], [" → "], ["✔ verified", "l"]]);
+    const f = FIXES[0];
+    light(byKey(ins, f.scanner), true);
+    light(byKey(outs, f.model), true);
+    finish(f);
     return;
   }
 
+  const type = async (target: HTMLElement, text: string) => {
+    target.classList.add("on");
+    for (let i = 1; i <= text.length; i++) {
+      target.textContent = text.slice(0, i);
+      await sleep(text[i - 1] === " " ? 18 : 26);
+    }
+  };
   const vis = visibility(map);
   (async () => {
     for (;;) {
-      for (const [a, b, src, mdl] of COMBOS) {
+      for (const f of FIXES) {
         await whenShown(vis);
-        const inLi = byKey(ins, a);
-        const outLi = byKey(outs, b);
+        const inLi = byKey(ins, f.scanner);
+        const outLi = byKey(outs, f.model);
+        // 1. the scanner's finding lands on the card
+        load(f);
         light(inLi, true);
-        say([[`${src} `, "b"], ["→ OpenFix"]]);
-        step.textContent = "reading the report";
-        await sleep(1000);
-        hub.classList.add("busy");
-        step.textContent = "policy · reproduce";
-        await sleep(1100);
-        light(outLi, true);
-        step.textContent = "fix";
-        say([[`${src} `, "b"], ["→ OpenFix → fix by "], [mdl, "v"]]);
+        stateEl.textContent = "finding in";
+        await sleep(700);
+        finding.classList.add("on");
         await sleep(1300);
-        hub.classList.replace("busy", "done");
-        step.textContent = "verified";
-        say([[`${src} `, "b"], ["→ OpenFix → fix by "], [mdl, "v"], [" → "], ["✔ verified", "l"]]);
-        await sleep(2200);
+        // 2. the model writes the patch
+        light(outLi, true);
+        stateEl.textContent = "fixing";
+        by.textContent = f.by;
+        await sleep(500);
+        del.classList.add("on");
+        await sleep(450);
+        for (let i = 0; i < f.after.length; i++) await type(adds[i], f.after[i]);
+        await sleep(500);
+        // 3. OpenFix proves it
+        stateEl.textContent = "proving";
+        for (const p of proofs) {
+          await sleep(550);
+          p.classList.add("ok");
+        }
+        await sleep(400);
+        result.classList.add("on");
+        hub.classList.add("done");
+        stateEl.textContent = "verified";
+        await sleep(2600);
         light(inLi, false);
         light(outLi, false);
-        hub.classList.remove("done");
-        step.textContent = "policy · fix · verify";
-        await sleep(600);
+        clear();
+        stateEl.textContent = "";
+        await sleep(900); // let the card fade out completely before the next finding lands
       }
     }
   })();
 }
 initByo();
+
 
 /* ---------------- hero: live pipeline ---------------- */
 type Check = "ok" | "bad" | "na";
