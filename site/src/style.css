@@ -198,7 +198,7 @@ strong { font-weight: 700; color: var(--fg); }
 .st[data-hue="lime"] { --hue: var(--lime); }
 .st[data-hue="amber"] { --hue: var(--amber); }
 .st-ico {
-  width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center;
+  position: relative; width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center;
   background: var(--ink-2); border: 1px solid var(--line-2); transition: background 0.3s, border-color 0.3s, box-shadow 0.4s, transform 0.3s, opacity 0.3s;
 }
 .st-ico svg { width: 24px; height: 24px; fill: none; stroke: var(--dim); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.3s; }
@@ -220,20 +220,27 @@ strong { font-weight: 700; color: var(--fg); }
 .checks b.ok { color: var(--ink); background: var(--lime); border-color: var(--lime); }
 .checks b.bad { color: var(--ink); background: var(--red); border-color: var(--red); }
 .checks b.na { opacity: 0.4; text-decoration: line-through; }
-.rail { position: absolute; z-index: 0; left: 10%; right: 10%; top: 47px; height: 2px; background: var(--line-2); border-radius: 2px; overflow: hidden; }
-.rail-fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, var(--blue), var(--violet), var(--lime), var(--amber)); }
-/* The finding travelling along the line: it passes behind the stage icons, in the colour of the stage it's heading to. */
-.pulse {
+.rail { position: absolute; z-index: 0; left: 10%; right: 10%; top: 47px; height: 2px; background: var(--line-2); border-radius: 2px; }
+/* The line charges segment by segment; each segment is the colour of the stage it leads to. */
+.rail-fill {
+  position: absolute; inset: 0; border-radius: 2px; clip-path: inset(0 100% 0 0);
+  background: linear-gradient(90deg, var(--blue) 0%, var(--blue) 21%, var(--violet) 29%, var(--violet) 46%, var(--lime) 54%, var(--lime) 71%, var(--amber) 79%, var(--amber) 100%);
+}
+/* A streak of light at the leading edge while the line fills. */
+.rail-head {
   --pc: var(--blue);
-  position: absolute; z-index: 1; top: 44px; left: 10%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%;
-  background: var(--pc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc) 22%, transparent), 0 0 14px 3px color-mix(in srgb, var(--pc) 65%, transparent);
-  opacity: 0; transition: background 0.3s, box-shadow 0.3s;
+  position: absolute; top: -1px; left: 0; width: 48px; height: 4px; margin-left: -48px; border-radius: 4px; opacity: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pc) 55%, #fff));
+  filter: drop-shadow(0 0 5px var(--pc)); transition: opacity 0.2s;
 }
-.pulse::before {
-  content: ""; position: absolute; right: 4px; top: 3px; width: 30px; height: 2px; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--pc)); opacity: 0; transition: opacity 0.25s;
+.rail-head.on { opacity: 1; }
+/* Each stage pings once as the line reaches it. */
+.st.active .st-ico::after, .st.stop .st-ico::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid var(--hue); pointer-events: none;
+  animation: ping 0.75s cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
 }
-.pulse.moving::before { opacity: 1; }
+.st.stop .st-ico::after { border-color: var(--red); }
+@keyframes ping { from { opacity: 0.85; transform: scale(1); } to { opacity: 0; transform: scale(1.55); } }
 .run-cap { margin: 12px 4px 0; text-align: center; }
 .run-log { margin: 8px 16px 0; padding: 12px 14px; border-radius: 12px; background: var(--ink); border: 1px solid var(--line); font-size: 12.5px; line-height: 1.7; height: 9.8em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 .run-log div { white-space: pre-wrap; overflow-wrap: anywhere; animation: logIn 0.35s ease-out; }
@@ -242,7 +249,7 @@ strong { font-weight: 700; color: var(--fg); }
 @media (max-width: 560px) {
   .st-ico { width: 40px; height: 40px; border-radius: 11px; }
   .st-ico svg { width: 20px; height: 20px; }
-  .rail { top: 42px; } .pulse { top: 39px; }
+  .rail { top: 42px; }
   .st-name { font-size: 12px; }
   .st-sub { display: none; }
   .run-now { font-size: 14px; }

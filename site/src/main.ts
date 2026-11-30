@@ -178,7 +178,7 @@ function initRun() {
   const stations = $$(".st", run);
   const subs = stations.map((s) => $("[data-sub]", s)!);
   const defaults = subs.map((s) => s.innerHTML);
-  const pulse = $("#pulse")!;
+  const head = $("#rail-head")!;
   const fill = $("#rail-fill")!;
   const log = $("#run-log")!;
   const tally = $("#run-tally")!;
@@ -186,16 +186,18 @@ function initRun() {
   const checkEls = $$("[data-c]", run);
   const counts = { verified: 0, failed: 0, skipped: 0 };
 
-  const pos = (i: number) => `${10 + i * 20}%`;
-  // The dot takes the colour of the stage it's heading to (or the one given), with a trail while it moves.
-  const movePulse = (i: number, ms = 450, hue = stations[i].dataset.hue ?? "blue") => {
-    pulse.style.setProperty("--pc", `var(--${hue})`);
+  // Charge the line up to stage i. The streak at its leading edge takes the colour of the stage it's
+  // heading to, or the one given (blue for a bump with no model, red into Ship after a failed check).
+  const ease = "cubic-bezier(.5,0,.2,1)";
+  const advance = (i: number, ms = 450, hue = stations[i].dataset.hue ?? "blue") => {
+    const pct = i * 25;
+    head.style.setProperty("--pc", `var(--${hue})`);
     if (ms > 50) {
-      pulse.classList.add("moving");
-      setTimeout(() => pulse.classList.remove("moving"), ms);
+      head.classList.add("on");
+      setTimeout(() => head.classList.remove("on"), ms + 80);
     }
-    pulse.animate([{ left: getComputedStyle(pulse).left }, { left: pos(i) }], { duration: ms, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" });
-    fill.animate([{ transform: getComputedStyle(fill).transform }, { transform: `scaleX(${i / 4})` }], { duration: ms, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" });
+    head.animate([{ left: getComputedStyle(head).left }, { left: `${pct}%` }], { duration: ms, easing: ease, fill: "forwards" });
+    fill.animate([{ clipPath: getComputedStyle(fill).clipPath }, { clipPath: `inset(0 ${100 - pct}% 0 0)` }], { duration: ms, easing: ease, fill: "forwards" });
   };
   const line = (text: string, cls = "") => {
     const d = document.createElement("div");
@@ -232,8 +234,7 @@ function initRun() {
     await whenShown(vis);
     reset();
     show(s);
-    pulse.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: "forwards" });
-    movePulse(0, 10);
+    advance(0, 10);
     await sleep(350);
     // ingest
     state(0, "active");
@@ -241,7 +242,7 @@ function initRun() {
     await sleep(800);
     stations[0].classList.replace("active", "done");
     // policy
-    movePulse(1);
+    advance(1);
     await sleep(450);
     state(1, s.policy.stop ? "stop" : "active");
     subs[1].textContent = s.policy.sub;
@@ -258,7 +259,7 @@ function initRun() {
     stations[1].classList.replace("active", "done");
     line("  rescan   finding reproduced on the original code", "lg-dim");
     // fix (blue when no model is involved)
-    movePulse(2, 450, s.fix.bypass ? "blue" : undefined);
+    advance(2, 450, s.fix.bypass ? "blue" : undefined);
     await sleep(450);
     if (s.fix.bypass) {
       state(2, "bypass");
@@ -277,7 +278,7 @@ function initRun() {
       stations[2].classList.replace("active", "done");
     }
     // verify
-    movePulse(3);
+    advance(3);
     await sleep(450);
     state(3, "active");
     const order: ("rescan" | "tests" | "regression")[] = ["rescan", "tests", "regression"];
@@ -296,7 +297,7 @@ function initRun() {
     await sleep(500);
     stations[3].classList.replace("active", failed ? "stop" : "done");
     // ship (red when the fix failed verification)
-    movePulse(4, 450, failed ? "red" : undefined);
+    advance(4, 450, failed ? "red" : undefined);
     await sleep(450);
     state(4, failed ? "stop" : "active");
     subs[4].textContent = s.ship ?? "";
@@ -312,7 +313,7 @@ function initRun() {
     for (const c of checkEls) c.className = "ok";
     subs[1].textContent = SCENARIOS[0].policy.sub;
     subs[2].textContent = SCENARIOS[0].fix!.sub;
-    fill.style.transform = "scaleX(1)";
+    fill.style.clipPath = "inset(0 0 0 0)";
     line("→ Semgrep  high  path-traversal-path-join-var  src/files.js:11", "lg-blue");
     line("  policy   autofix via rule 'code findings'", "lg-dim");
     line("  ✔ rescan   ✔ tests   ✔ regression test   → verified", "lg-lime");
