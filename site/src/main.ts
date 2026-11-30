@@ -188,8 +188,11 @@ function initRun() {
 
   // Charge the line up to stage i. The streak at its leading edge takes the colour of the stage it's
   // heading to, or the one given (blue for a bump with no model, red into Ship after a failed check).
-  const ease = "cubic-bezier(.5,0,.2,1)";
-  const advance = (i: number, ms = 450, hue = stations[i].dataset.hue ?? "blue") => {
+  // One knob for the pace of the whole pipeline: every pause and line fill below is multiplied by it.
+  const PACE = 1.5;
+  const wait = (ms: number) => sleep(ms * PACE);
+  const ease = "cubic-bezier(.45,0,.25,1)";
+  const advance = (i: number, ms = 450 * PACE, hue = stations[i].dataset.hue ?? "blue") => {
     const pct = i * 25;
     head.style.setProperty("--pc", `var(--${hue})`);
     if (ms > 50) {
@@ -235,56 +238,56 @@ function initRun() {
     reset();
     show(s);
     advance(0, 10);
-    await sleep(350);
+    await wait(350);
     // ingest
     state(0, "active");
     line(`→ ${s.tool}  ${s.sev}  ${s.what}  ${s.where}`, "lg-blue");
-    await sleep(800);
+    await wait(800);
     stations[0].classList.replace("active", "done");
     // policy
     advance(1);
-    await sleep(450);
+    await wait(450);
     state(1, s.policy.stop ? "stop" : "active");
     subs[1].textContent = s.policy.sub;
     line(`  ${s.policy.log}`, s.policy.stop ? "lg-red" : "lg-dim");
-    await sleep(1000);
+    await wait(1000);
     if (s.policy.stop || !s.fix) {
       for (const i of [2, 3, 4]) state(i, "off");
       counts.skipped++;
       setTally();
       line("  → skipped", "lg-dim");
-      await sleep(1800);
+      await wait(1800);
       return;
     }
     stations[1].classList.replace("active", "done");
     line("  rescan   finding reproduced on the original code", "lg-dim");
     // fix (blue when no model is involved)
-    advance(2, 450, s.fix.bypass ? "blue" : undefined);
-    await sleep(450);
+    advance(2, 450 * PACE, s.fix.bypass ? "blue" : undefined);
+    await wait(450);
     if (s.fix.bypass) {
       state(2, "bypass");
       subs[2].textContent = s.fix.sub;
       line(`  fixer    ${s.fix.bypass}`, "lg-blue");
-      await sleep(1100);
+      await wait(1100);
     } else {
       state(2, "active");
       subs[2].textContent = s.fix.sub;
       line(`  agent    ${s.fix.sub}`, "lg-violet");
       for (const c of s.fix.calls ?? []) {
-        await sleep(380);
+        await wait(380);
         log.lastElementChild!.textContent = `  agent    ${c}`;
       }
-      await sleep(400);
+      await wait(400);
       stations[2].classList.replace("active", "done");
     }
     // verify
     advance(3);
-    await sleep(450);
+    await wait(450);
     state(3, "active");
     const order: ("rescan" | "tests" | "regression")[] = ["rescan", "tests", "regression"];
     let failed = false;
     for (let k = 0; k < 3; k++) {
-      await sleep(420);
+      await wait(420);
       const el = checkEls.find((c) => c.dataset.c === order[k])!;
       const v = failed ? "na" : s.checks![k];
       el.className = v;
@@ -294,17 +297,17 @@ function initRun() {
     const checks = s.checks!.map((v, k) => glyph(failed && k > s.checks!.indexOf("bad") ? "na" : v, ["rescan", "tests", "regression test"][k]));
     line(`  ${checks.join("   ")}   → ${s.verdict}`, s.verdict === "verified" ? "lg-lime" : "lg-red");
     if (s.detail) line(`    ${s.detail}`, "lg-dim");
-    await sleep(500);
+    await wait(500);
     stations[3].classList.replace("active", failed ? "stop" : "done");
     // ship (red when the fix failed verification)
-    advance(4, 450, failed ? "red" : undefined);
-    await sleep(450);
+    advance(4, 450 * PACE, failed ? "red" : undefined);
+    await wait(450);
     state(4, failed ? "stop" : "active");
     subs[4].textContent = s.ship ?? "";
     if (!failed) line("  receipt.json  patch.diff  openfix.sarif  draft PR", "lg-amber");
     counts[s.verdict === "verified" ? "verified" : "failed"]++;
     setTally();
-    await sleep(2000);
+    await wait(2000);
   }
 
   if (reduced) {

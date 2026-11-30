@@ -237,7 +237,7 @@ strong { font-weight: 700; color: var(--fg); }
 /* Each stage pings once as the line reaches it. */
 .st.active .st-ico::after, .st.stop .st-ico::after {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid var(--hue); pointer-events: none;
-  animation: ping 0.75s cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
+  animation: ping 1s cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
 }
 .st.stop .st-ico::after { border-color: var(--red); }
 @keyframes ping { from { opacity: 0.85; transform: scale(1); } to { opacity: 0; transform: scale(1.55); } }
