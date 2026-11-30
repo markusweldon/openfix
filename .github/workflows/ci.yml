@@ -1,44 +1,83 @@
 name: CI
-# Skipped when a change only touches the marketing site (site/ is built and checked by Vercel).
-# A change to site/ plus anything else still runs everything.
+# Every push and pull request reports these checks, because main requires them. When a change only
+# touches the marketing site (site/, which Vercel builds and checks), the jobs still run and pass but
+# skip their steps. The skip is at step level on purpose: a job-level skip would report a matrix job
+# under a different name ("test" instead of "test (3.10)"), and the required checks would never arrive.
+# If the changed files can't be worked out, everything runs.
 on:
   push:
     branches: [main]
-    paths-ignore: ["site/**"]
   pull_request:
-    paths-ignore: ["site/**"]
 permissions:
   contents: read
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: Does this change touch anything outside site/?
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=true
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            if ! git diff --name-only "$BASE" HEAD | grep -qv '^site/'; then code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" = false ]; then echo "Only site/ changed: tests are skipped." >> "$GITHUB_STEP_SUMMARY"; fi
+
   test:
+    needs: changes
     runs-on: ubuntu-latest
     strategy:
       matrix:
         python: ["3.10", "3.12", "3.13"]
+    env:
+      RUN: ${{ needs.changes.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - if: env.RUN == 'true'
+        uses: actions/checkout@v4
+      - if: env.RUN == 'true'
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e '.[all,dev]'
-      - run: ruff check src tests
-      - run: ruff format --check src tests
-      - run: mypy src
-      - run: pytest -q
+      - if: env.RUN == 'true'
+        run: pip install -e '.[all,dev]'
+      - if: env.RUN == 'true'
+        run: ruff check src tests
+      - if: env.RUN == 'true'
+        run: ruff format --check src tests
+      - if: env.RUN == 'true'
+        run: mypy src
+      - if: env.RUN == 'true'
+        run: pytest -q
 
   example:
     # The full pipeline on the example app with real Semgrep and real tests, no API key.
+    needs: changes
     runs-on: ubuntu-latest
+    env:
+      RUN: ${{ needs.changes.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - if: env.RUN == 'true'
+        uses: actions/checkout@v4
+      - if: env.RUN == 'true'
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - if: env.RUN == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: pip install -e . semgrep
-      - name: Fix one finding with the scripted provider
+      - if: env.RUN == 'true'
+        run: pip install -e . semgrep
+      - if: env.RUN == 'true'
+        name: Fix one finding with the scripted provider
         working-directory: examples/vulnerable-app
         run: |
           openfix fix findings/semgrep.sarif --only path-traversal-path-join-var \
