@@ -236,7 +236,6 @@ interface Scenario {
   verdict?: "verified" | "failed";
   detail?: string;
   ship?: string;
-  stamp?: string;
 }
 
 const SCENARIOS: Scenario[] = [
@@ -248,7 +247,7 @@ const SCENARIOS: Scenario[] = [
     policy: { sub: "autofix · code findings", log: "policy   autofix via rule 'code findings'" },
     fix: {
       sub: "anthropic:claude-opus-5-5",
-      calls: ["read_file src/files.js", "edit_file src/files.js", "write_file test/files-traversal.test.js", "run_tests", "submit"],
+      calls: ["read_file src/files.js", "edit_file src/files.js", "write_file test/files-traversal.test.js", "run_tests", "rescan", "submit"],
     },
     checks: ["ok", "ok", "ok"],
     verdict: "verified",
@@ -271,7 +270,6 @@ const SCENARIOS: Scenario[] = [
     what: "aws-access-token",
     where: ".env:3",
     policy: { sub: "skip · rotate it", log: "policy   skip: secrets need rotation, not a code change", stop: true },
-    stamp: "Skipped · rotate the secret",
   },
   {
     tool: "Semgrep",
@@ -311,31 +309,27 @@ function initRun() {
   const head = $("#rail-head")!;
   const fill = $("#rail-fill")!;
   const log = $("#run-log")!;
+  const tally = $("#run-tally")!;
   const now = $("#run-now")!;
-  const stamp = $("#stamp")!;
-  const statusEl = $("#run-status")!;
-  const progN = $("#run-n")!;
-  const dots = $$("#run-prog i");
   const checkEls = $$("[data-c]", run);
   const counts = { verified: 0, failed: 0, skipped: 0 };
 
+  // Charge the line up to stage i. The streak at its leading edge takes the colour of the stage it's
+  // heading to, or the one given (blue for a bump with no model, red into Ship after a failed check).
   // One knob for the pace of the whole pipeline: every pause and line fill below is multiplied by it.
   const PACE = 1.5;
   const wait = (ms: number) => sleep(ms * PACE);
   const ease = "cubic-bezier(.45,0,.25,1)";
-  // Charge the line up to stage i. The streak at its leading edge takes the colour of the stage it's
-  // heading to, or the one given (blue for a bump with no model, red into Ship after a failed check).
-  const advance = (i: number, ms = 450 * PACE, hue = stations[i].dataset.hue ?? "blue", streak = true) => {
+  const advance = (i: number, ms = 450 * PACE, hue = stations[i].dataset.hue ?? "blue") => {
     const pct = i * 25;
     head.style.setProperty("--pc", `var(--${hue})`);
-    if (streak && ms > 50) {
+    if (ms > 50) {
       head.classList.add("on");
       setTimeout(() => head.classList.remove("on"), ms + 80);
     }
     head.animate([{ left: getComputedStyle(head).left }, { left: `${pct}%` }], { duration: ms, easing: ease, fill: "forwards" });
     fill.animate([{ clipPath: getComputedStyle(fill).clipPath }, { clipPath: `inset(0 ${100 - pct}% 0 0)` }], { duration: ms, easing: ease, fill: "forwards" });
   };
-  // The detailed transcript (desktop only; phones get the one-line status instead).
   const line = (text: string, cls = "") => {
     const d = document.createElement("div");
     d.textContent = text;
@@ -343,56 +337,16 @@ function initRun() {
     log.appendChild(d);
     while (log.children.length > 6) log.firstElementChild?.remove();
   };
-  // The one-line status under the track: what is happening right now, in plain words.
-  type Part = [string, string?];
-  const status = (parts: Part[], caret = false) => {
-    const p = document.createElement("span");
-    p.className = "rs-line";
-    for (const [text, cls] of parts) {
-      const s = document.createElement("span");
-      s.textContent = text;
-      if (cls) s.className = cls;
-      p.append(s);
-    }
-    if (caret) {
-      const c = document.createElement("span");
-      c.className = "caret";
-      p.append(c);
-    }
-    statusEl.replaceChildren(p);
-  };
-  const setProgress = (k: number, outcome?: "ok" | "bad" | "skip") => {
-    progN.textContent = `${k + 1} / ${dots.length}`;
-    dots.forEach((d, j) => {
-      if (j === k) d.className = outcome ?? "cur";
-    });
+  const setTally = () => {
+    tally.innerHTML = `<b>${counts.verified}</b> verified · ${counts.failed} failed · ${counts.skipped} skipped`;
   };
   const state = (i: number, cls: string) => stations[i].classList.add(cls);
-  const finish = (kind: "ok" | "bad" | "skip", text: string) => {
-    const [main, detail] = text.split(" · ");
-    const m = document.createElement("span");
-    m.textContent = main;
-    stamp.replaceChildren(m);
-    if (detail) {
-      const d = document.createElement("span");
-      d.className = "stamp-more";
-      d.textContent = ` · ${detail}`;
-      stamp.append(d);
-    }
-    stamp.className = `stamp mono on ${kind}`;
-    now.classList.remove("ok", "bad", "skip");
-    now.classList.add(kind);
-  };
   const reset = () => {
     stations.forEach((s, i) => {
       s.className = "st";
       subs[i].innerHTML = defaults[i];
     });
-    for (const c of checkEls) c.className = "";
-    stamp.className = "stamp mono";
-    now.classList.remove("ok", "bad", "skip");
-    statusEl.replaceChildren();
-    advance(0, 350, "blue", false); // drain the line instead of snapping it back
+    for (const c of $$("[data-c]", run)) c.className = "";
   };
   const show = (s: Scenario) => {
     now.classList.add("swap");
@@ -406,139 +360,106 @@ function initRun() {
       now.classList.remove("swap");
     }, 250);
   };
-  const CHECK_NAMES = ["rescan", "tests", "regression test"];
-  const checkParts = (vals: (Check | undefined)[]): Part[] =>
-    vals.flatMap((v, k): Part[] => {
-      const name = CHECK_NAMES[k];
-      const part: Part = v === "ok" ? [`✔ ${name}`, "rs-lime"] : v === "bad" ? [`✘ ${name}`, "rs-red"] : v === "na" ? [`· ${name}`, "rs-dim"] : [`○ ${name}`, "rs-dim"];
-      return k ? [["   "], part] : [part];
-    });
 
-  async function play(s: Scenario, k: number) {
+  async function play(s: Scenario) {
     await whenShown(vis);
     reset();
-    setProgress(k);
     show(s);
-    await wait(450);
+    advance(0, 10);
+    await wait(350);
     // ingest
     state(0, "active");
-    status([["Ingest", "rs-blue"], [` · ${s.tool} report read, secrets redacted`]]);
     line(`→ ${s.tool}  ${s.sev}  ${s.what}  ${s.where}`, "lg-blue");
-    await wait(900);
+    await wait(800);
     stations[0].classList.replace("active", "done");
     // policy
     advance(1);
     await wait(450);
     state(1, s.policy.stop ? "stop" : "active");
     subs[1].textContent = s.policy.sub;
-    const decision = s.policy.log.replace(/^policy\s+/, "");
-    status([["Policy", s.policy.stop ? "rs-red" : "rs-blue"], [` · ${decision}`]]);
     line(`  ${s.policy.log}`, s.policy.stop ? "lg-red" : "lg-dim");
-    await wait(1100);
+    await wait(1000);
     if (s.policy.stop || !s.fix) {
       for (const i of [2, 3, 4]) state(i, "off");
       counts.skipped++;
-      setProgress(k, "skip");
-      finish("skip", s.stamp ?? "Skipped");
+      setTally();
       line("  → skipped", "lg-dim");
-      await wait(2000);
+      await wait(1800);
       return;
     }
     stations[1].classList.replace("active", "done");
-    status([["Rescan", "rs-blue"], [" · finding reproduced on the original code"]]);
     line("  rescan   finding reproduced on the original code", "lg-dim");
-    await wait(700);
     // fix (blue when no model is involved)
     advance(2, 450 * PACE, s.fix.bypass ? "blue" : undefined);
     await wait(450);
     if (s.fix.bypass) {
       state(2, "bypass");
       subs[2].textContent = s.fix.sub;
-      status([["No model", "rs-blue"], [` · ${s.fix.bypass.replace(/^deterministic:\s*/, "").replace(/, no model called$/, "")}`]]);
       line(`  fixer    ${s.fix.bypass}`, "lg-blue");
-      await wait(1300);
+      await wait(1100);
     } else {
       state(2, "active");
-      state(2, "working");
-      line(`  agent    ${s.fix.sub}`, "lg-violet");
       subs[2].textContent = s.fix.sub;
+      line(`  agent    ${s.fix.sub}`, "lg-violet");
       for (const c of s.fix.calls ?? []) {
-        status([[s.fix.sub.replace(/^[a-z]+:/, ""), "rs-violet"], [` · ${c}`]], true);
+        await wait(380);
         log.lastElementChild!.textContent = `  agent    ${c}`;
-        await wait(420);
       }
-      stations[2].classList.remove("working");
-      await wait(250);
+      await wait(400);
       stations[2].classList.replace("active", "done");
     }
     // verify
     advance(3);
     await wait(450);
     state(3, "active");
-    state(3, "working");
     const order: ("rescan" | "tests" | "regression")[] = ["rescan", "tests", "regression"];
-    const shown: (Check | undefined)[] = [undefined, undefined, undefined];
     let failed = false;
-    status(checkParts(shown));
-    for (let i = 0; i < 3; i++) {
-      await wait(450);
-      const el = checkEls.find((c) => c.dataset.c === order[i])!;
-      const v = failed ? "na" : s.checks![i];
+    for (let k = 0; k < 3; k++) {
+      await wait(420);
+      const el = checkEls.find((c) => c.dataset.c === order[k])!;
+      const v = failed ? "na" : s.checks![k];
       el.className = v;
-      shown[i] = v;
-      status(checkParts(shown));
       if (v === "bad") failed = true;
     }
-    stations[3].classList.remove("working");
-    line(`  ${checkParts(shown).map(([t]) => t).join("")}   → ${s.verdict}`, s.verdict === "verified" ? "lg-lime" : "lg-red");
+    const glyph = (v: Check, name: string) => (v === "ok" ? `✔ ${name}` : v === "bad" ? `✘ ${name}` : `· ${name}`);
+    const checks = s.checks!.map((v, k) => glyph(failed && k > s.checks!.indexOf("bad") ? "na" : v, ["rescan", "tests", "regression test"][k]));
+    line(`  ${checks.join("   ")}   → ${s.verdict}`, s.verdict === "verified" ? "lg-lime" : "lg-red");
     if (s.detail) line(`    ${s.detail}`, "lg-dim");
-    await wait(450);
+    await wait(500);
     stations[3].classList.replace("active", failed ? "stop" : "done");
     // ship (red when the fix failed verification)
     advance(4, 450 * PACE, failed ? "red" : undefined);
     await wait(450);
     state(4, failed ? "stop" : "active");
     subs[4].textContent = s.ship ?? "";
-    if (failed) {
-      status([["Failed", "rs-red"], [` · ${s.detail ?? "a check failed"}`]]);
-      counts.failed++;
-      setProgress(k, "bad");
-      finish("bad", "✘ Failed · no PR");
-    } else {
-      status([["Verified", "rs-lime"], [" · receipt.json, patch.diff and a draft PR"]]);
-      line("  receipt.json  patch.diff  openfix.sarif  draft PR", "lg-amber");
-      counts.verified++;
-      setProgress(k, "ok");
-      finish("ok", "✔ Verified · draft PR");
-    }
+    if (!failed) line("  receipt.json  patch.diff  openfix.sarif  draft PR", "lg-amber");
+    counts[s.verdict === "verified" ? "verified" : "failed"]++;
+    setTally();
     await wait(2000);
   }
 
   if (reduced) {
     // Static end state of the first scenario.
-    const s = SCENARIOS[0];
-    stations.forEach((st) => st.classList.add("done"));
+    stations.forEach((s) => s.classList.add("done"));
     for (const c of checkEls) c.className = "ok";
-    subs[1].textContent = s.policy.sub;
-    subs[2].textContent = s.fix!.sub;
+    subs[1].textContent = SCENARIOS[0].policy.sub;
+    subs[2].textContent = SCENARIOS[0].fix!.sub;
     fill.style.clipPath = "inset(0 0 0 0)";
     line("→ Semgrep  high  path-traversal-path-join-var  src/files.js:11", "lg-blue");
     line("  policy   autofix via rule 'code findings'", "lg-dim");
     line("  ✔ rescan   ✔ tests   ✔ regression test   → verified", "lg-lime");
     line("  receipt.json  patch.diff  openfix.sarif  draft PR", "lg-amber");
-    status([["Verified", "rs-lime"], [" · receipt.json, patch.diff and a draft PR"]]);
-    setProgress(0, "ok");
-    finish("ok", "✔ Verified · draft PR");
+    tally.innerHTML = "<b>1</b> verified";
     return;
   }
 
+  setTally();
   (async () => {
     for (;;) {
-      dots.forEach((d) => (d.className = ""));
-      for (const [k, s] of SCENARIOS.entries()) await play(s, k);
-      line("", "");
-      line(`${counts.verified} verified, ${counts.failed} failed, ${counts.skipped} skipped   results .openfix/runs/`, "lg-dim");
+      for (const s of SCENARIOS) await play(s);
       counts.verified = counts.failed = counts.skipped = 0;
+      line("", "");
+      line("3 verified, 1 failed, 1 skipped   results .openfix/runs/", "lg-dim");
       await sleep(1600);
     }
   })();
