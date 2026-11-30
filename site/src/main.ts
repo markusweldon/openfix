@@ -187,7 +187,13 @@ function initRun() {
   const counts = { verified: 0, failed: 0, skipped: 0 };
 
   const pos = (i: number) => `${10 + i * 20}%`;
-  const movePulse = (i: number, ms = 450) => {
+  // The dot takes the colour of the stage it's heading to (or the one given), with a trail while it moves.
+  const movePulse = (i: number, ms = 450, hue = stations[i].dataset.hue ?? "blue") => {
+    pulse.style.setProperty("--pc", `var(--${hue})`);
+    if (ms > 50) {
+      pulse.classList.add("moving");
+      setTimeout(() => pulse.classList.remove("moving"), ms);
+    }
     pulse.animate([{ left: getComputedStyle(pulse).left }, { left: pos(i) }], { duration: ms, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" });
     fill.animate([{ transform: getComputedStyle(fill).transform }, { transform: `scaleX(${i / 4})` }], { duration: ms, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" });
   };
@@ -251,8 +257,8 @@ function initRun() {
     }
     stations[1].classList.replace("active", "done");
     line("  rescan   finding reproduced on the original code", "lg-dim");
-    // fix
-    movePulse(2);
+    // fix (blue when no model is involved)
+    movePulse(2, 450, s.fix.bypass ? "blue" : undefined);
     await sleep(450);
     if (s.fix.bypass) {
       state(2, "bypass");
@@ -289,8 +295,8 @@ function initRun() {
     if (s.detail) line(`    ${s.detail}`, "lg-dim");
     await sleep(500);
     stations[3].classList.replace("active", failed ? "stop" : "done");
-    // ship
-    movePulse(4);
+    // ship (red when the fix failed verification)
+    movePulse(4, 450, failed ? "red" : undefined);
     await sleep(450);
     state(4, failed ? "stop" : "active");
     subs[4].textContent = s.ship ?? "";
