@@ -180,6 +180,34 @@
       </section>
 
       <!-- SCANNERS MARQUEE -->
+      <!-- THE PROBLEM -->
+      <section class="sec prob" id="problem" aria-labelledby="prob-title">
+        <div class="wrap">
+          <p class="kicker mono">The problem</p>
+          <h2 id="prob-title">Scanners got faster. <span class="prob-dim">Fixing didn't.</span></h2>
+          <p class="narrow">Every scan adds findings, and every finding becomes a ticket that waits for an engineer. The queue grows faster than anyone can work through it, and AI is now finding vulnerabilities faster than ever.</p>
+          <div class="prob-grid" id="prob-live" hidden>
+            <div class="prob-stats">
+              <div class="ps"><b class="mono" data-k="ytd"></b><span>CVEs published in <i data-k="year"></i> so far</span><em class="mono" data-k="vsprev"></em></div>
+              <div class="ps"><b class="mono" data-k="perday"></b><span>new CVEs a day over the last 30 days</span></div>
+              <div class="ps"><b class="mono" data-k="kev"></b><span>added to CISA's catalog of exploited vulnerabilities in 30 days</span></div>
+              <div class="ps"><b class="mono" data-k="ai"></b><span data-k="ailabel">CVEs credited to an AI system</span><em class="mono" data-k="aiprev"></em></div>
+            </div>
+            <figure class="prob-chart">
+              <figcaption class="mono">CVEs published per month</figcaption>
+              <div class="pc-plot">
+                <div class="pc-bars" id="pc-bars"></div>
+                <div class="pc-tip mono" id="pc-tip" hidden></div>
+              </div>
+              <div class="pc-axis mono" id="pc-axis"></div>
+              <table class="sr-only" id="pc-table"><caption>CVEs published per month</caption><thead><tr><th>Month</th><th>CVEs</th></tr></thead><tbody></tbody></table>
+            </figure>
+          </div>
+          <p class="prob-src small dim" id="prob-src" hidden></p>
+          <p class="prob-turn">OpenFix closes the gap: it turns findings into fixes that are <span class="lime">already proven</span>.</p>
+        </div>
+      </section>
+
       <!-- BRING YOUR OWN SCANNER AND MODEL -->
       <section class="byo" aria-labelledby="byo-title">
         <div class="wrap">
@@ -215,6 +243,24 @@
         </div>
       </section>
 
+
+      <!-- WHY NOT BUILT-IN AUTOFIX -->
+      <section class="sec sec-alt" id="different" aria-labelledby="diff-title">
+        <div class="wrap">
+          <p class="kicker mono">Why not built-in autofix?</p>
+          <h2 id="diff-title">Most autofix suggests. <span class="lime">OpenFix proves.</span></h2>
+          <p class="narrow">More scanners ship their own autofix. It's convenient, but it usually fixes that scanner's findings with that vendor's model, and leaves you to trust the result. OpenFix is built the other way round.</p>
+          <div class="diff" role="table" aria-label="Typical built-in autofix compared with OpenFix">
+            <div class="diff-row diff-head" role="row"><span role="columnheader"></span><span role="columnheader">Typical built-in autofix</span><span role="columnheader" class="diff-of">OpenFix</span></div>
+            <div class="diff-row reveal" role="row"><span role="rowheader">Findings it fixes</span><span role="cell">Usually its own scanner's</span><span role="cell">Any scanner: Snyk, Semgrep, CodeQL, Trivy, Dependabot or any SARIF</span></div>
+            <div class="diff-row reveal" role="row"><span role="rowheader">Model</span><span role="cell">The vendor's choice</span><span role="cell">Any model, or one running locally so code never leaves</span></div>
+            <div class="diff-row reveal" role="row"><span role="rowheader">Before a fix reaches you</span><span role="cell">A suggested patch to review</span><span role="cell">Rescan, tests, and a regression test that must fail on the old code</span></div>
+            <div class="diff-row reveal" role="row"><span role="rowheader">Evidence</span><span role="cell">Rarely anything to re-check</span><span role="cell">A signed in-toto receipt for every fix</span></div>
+            <div class="diff-row reveal" role="row"><span role="rowheader">What it may touch</span><span role="cell">The vendor's settings</span><span role="cell">Policy as code in the repo: rules, protected paths, budgets</span></div>
+            <div class="diff-row reveal" role="row"><span role="rowheader">Where it runs</span><span role="cell">Usually the vendor's cloud</span><span role="cell">In CI or on a laptop. Open source, MIT</span></div>
+          </div>
+        </div>
+      </section>
 
       <!-- HOW IT WORKS -->
       <section class="sec" id="how" aria-labelledby="how-title">
@@ -647,6 +693,14 @@ openfix fix findings/semgrep.sarif --only path-traversal-path-join-var \
             <a class="btn btn-lime" href="https://github.com/markusweldon/openfix#quick-start">Quick start</a>
             <a class="btn btn-ghost" href="https://pypi.org/project/openfix-cli/">PyPI</a>
           </div>
+          <div class="follow">
+            <p class="follow-t"><b>Follow along.</b> New releases and OpenFix Bench results land on GitHub first.</p>
+            <div class="cta center">
+              <a class="btn btn-ghost btn-sm" href="https://github.com/markusweldon/openfix/subscription">Watch releases on GitHub</a>
+              <a class="btn btn-ghost btn-sm" href="https://github.com/markusweldon/openfix/releases.atom">RSS feed</a>
+            </div>
+            <p class="small dim">On GitHub: Watch → Custom → Releases.</p>
+          </div>
         </div>
       </section>
     </main>
@@ -671,6 +725,7 @@ openfix fix findings/semgrep.sarif --only path-traversal-path-join-var \
           <a href="https://github.com/markusweldon/openfix/blob/main/docs/providers.md">Providers</a>
           <a href="https://github.com/markusweldon/openfix/blob/main/docs/security-model.md">Security model</a>
           <a href="https://github.com/markusweldon/openfix/blob/main/ROADMAP.md">Roadmap</a>
+          <a href="https://github.com/markusweldon/openfix/releases.atom">Releases (RSS)</a>
           <a href="https://github.com/markusweldon/openfix/blob/main/SECURITY.md">Report a vulnerability</a>
         </nav>
         <p class="small dim foot-also">Also by Markus: <a href="https://cverdict.dev">CVErdict</a>, open-source CVE triage.</p>

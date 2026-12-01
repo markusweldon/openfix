@@ -972,46 +972,163 @@ initAttest();
   }
 }
 
-/* ---------------- CVErdict live numbers ---------------- */
+/* ---------------- CVErdict live data (shared by the problem section and the CVErdict section) ---------------- */
+const CV_DATA = "https://raw.githubusercontent.com/markusweldon/cverdict/data/v1/";
+async function fetchJson(name: string): Promise<any> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const res = await fetch(CV_DATA + name, { signal: ctl.signal });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null; // offline or blocked: every section still works without numbers
+  } finally {
+    clearTimeout(t);
+  }
+}
+const cvMeta = fetchJson("meta.json");
+const fmt = new Intl.NumberFormat("en-US");
+const ok = (...ns: number[]) => ns.every((n) => Number.isFinite(n) && n >= 0);
+
+/** Count numbers up from zero when they scroll into view. */
+function countUp(box: Element, els: (readonly [HTMLElement, number, (n: number) => string])[]) {
+  const show = (e: number) => els.forEach(([el, v, f]) => (el.textContent = f(Math.round(v * e))));
+  if (reduced) return show(1);
+  show(0);
+  onView(box, () => {
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / 1400);
+      show(1 - Math.pow(1 - p, 3));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, 0.4);
+}
+
+/* ---------------- the problem: live numbers and a month-by-month chart of the CVE flood ---------------- */
+async function initProblem() {
+  const live = $("#prob-live");
+  const src = $("#prob-src");
+  if (!live || !src) return;
+  const [meta, stats] = await Promise.all([cvMeta, fetchJson("stats.json")]);
+  const c = meta?.counts;
+  const monthly: { month: string; published: number; ai: number }[] = Array.isArray(stats?.monthly) ? stats.monthly : [];
+  const gen = new Date(meta?.generated_at ?? NaN);
+  if (!c || !monthly.length || Number.isNaN(gen.getTime())) return;
+
+  const year = gen.getUTCFullYear();
+  const thisMonth = `${year}-${String(gen.getUTCMonth() + 1).padStart(2, "0")}`;
+  const sumYear = (y: number) => monthly.filter((m) => m.month.startsWith(`${y}-`)).reduce((a, m) => a + (m.published || 0), 0);
+  const ytd = Number(c.published_ytd);
+  const prevYear = sumYear(year - 1);
+  const perDay = Math.round(Number(c.window_published) / 30);
+  const kev = Number(c.kev_adds_30d);
+  // Last complete month, so a partly elapsed month never reads as a drop.
+  const full = monthly.filter((m) => m.month < thisMonth && m.month >= `${year - 1}-01`);
+  const last = full[full.length - 1];
+  const yearAgo = last && monthly.find((m) => m.month === `${Number(last.month.slice(0, 4)) - 1}${last.month.slice(4)}`);
+  if (!last || !ok(ytd, prevYear, perDay, kev, last.ai)) return;
+
+  const monthName = (m: string, opts: Intl.DateTimeFormatOptions = { month: "long" }) =>
+    new Date(`${m}-01T00:00:00Z`).toLocaleString("en-US", { ...opts, timeZone: "UTC" });
+  const set = (k: string, text: string) => {
+    const el = $(`[data-k="${k}"]`, live);
+    if (el) el.textContent = text;
+  };
+  set("year", String(year));
+  set("vsprev", prevYear > 0 ? `${(ytd / prevYear).toFixed(1)}× all of ${year - 1}` : "");
+  set("ailabel", `CVEs credited to an AI system in ${monthName(last.month)}`);
+  set("aiprev", yearAgo && yearAgo.ai >= 0 ? `up from ${fmt.format(yearAgo.ai)} a year earlier` : "");
+
+  // The chart: one bar per complete month since January of last year.
+  const bars = $("#pc-bars")!;
+  const axis = $("#pc-axis")!;
+  const tip = $("#pc-tip")!;
+  const tbody = $("#pc-table tbody")!;
+  const max = Math.max(...full.map((m) => m.published));
+  bars.setAttribute("role", "img");
+  bars.setAttribute("aria-label", `CVEs published per month, ${monthName(full[0].month, { month: "short", year: "numeric" })} to ${monthName(last.month, { month: "short", year: "numeric" })}: from ${fmt.format(full[0].published)} to ${fmt.format(last.published)}.`);
+  full.forEach((m, i) => {
+    const b = document.createElement("span");
+    b.className = "pc-bar";
+    b.style.setProperty("--h", `${(m.published / max) * 100}%`);
+    b.style.setProperty("--i", String(i));
+    b.dataset.label = `${monthName(m.month, { month: "short", year: "numeric" })} · ${fmt.format(m.published)} CVEs`;
+    if (i === 0 || i === full.length - 1) {
+      const v = document.createElement("em");
+      v.className = "pc-val mono";
+      v.textContent = fmt.format(m.published);
+      b.append(v);
+    }
+    bars.append(b);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td></td><td></td>`;
+    tr.children[0].textContent = monthName(m.month, { month: "long", year: "numeric" });
+    tr.children[1].textContent = fmt.format(m.published);
+    tbody.append(tr);
+    if (m.month.endsWith("-01")) {
+      const y = document.createElement("span");
+      y.textContent = m.month.slice(0, 4);
+      y.style.setProperty("--i", String(i));
+      y.style.setProperty("--n", String(full.length));
+      axis.append(y);
+    }
+  });
+  // Hover or tap a bar for its month and count.
+  const showTip = (b: HTMLElement | null) => {
+    bars.querySelectorAll(".pc-bar.on").forEach((x) => x.classList.remove("on"));
+    if (!b) return (tip.hidden = true);
+    b.classList.add("on");
+    tip.textContent = b.dataset.label ?? "";
+    tip.hidden = false;
+    const pr = bars.getBoundingClientRect();
+    const br = b.getBoundingClientRect();
+    const x = Math.min(Math.max(br.left + br.width / 2 - pr.left, 60), pr.width - 60);
+    tip.style.left = `${x}px`;
+    tip.style.bottom = `${pr.bottom - br.top + 8}px`;
+  };
+  bars.addEventListener("pointermove", (e) => showTip((e.target as HTMLElement).closest(".pc-bar")));
+  bars.addEventListener("pointerleave", () => showTip(null));
+  bars.addEventListener("click", (e) => showTip((e.target as HTMLElement).closest(".pc-bar")));
+
+  live.hidden = false;
+  countUp(live, [
+    [$('[data-k="ytd"]', live)!, ytd, (n) => fmt.format(n)],
+    [$('[data-k="perday"]', live)!, perDay, (n) => fmt.format(n)],
+    [$('[data-k="kev"]', live)!, kev, (n) => fmt.format(n)],
+    [$('[data-k="ai"]', live)!, last.ai, (n) => fmt.format(n)],
+  ]);
+  if (reduced) bars.classList.add("in");
+  else onView(bars, () => bars.classList.add("in"), 0.3);
+  src.hidden = false;
+  src.innerHTML = "";
+  src.append(
+    "Live from ",
+    Object.assign(document.createElement("a"), { href: "https://cverdict.dev", textContent: "CVErdict" }),
+    `, open-source CVE triage built from the public CVE list and CISA's KEV catalog. Updated ${gen.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC.`,
+  );
+}
+initProblem();
+
+/* ---------------- CVErdict section ---------------- */
 async function initCverdict() {
   const box = $("#cv-stats");
   if (!box) return;
-  try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 6000);
-    const res = await fetch("https://raw.githubusercontent.com/markusweldon/cverdict/data/v1/meta.json", { signal: ctl.signal });
-    clearTimeout(t);
-    if (!res.ok) return;
-    const meta = await res.json();
-    const c = meta?.counts;
-    const vals: Record<string, number> = {
-      published: Number(c?.window_published),
-      passed: Number(c?.window_passed),
-      exploited: Number(c?.window_by_tier?.exploited),
-    };
-    if (!Object.values(vals).every((v) => Number.isFinite(v) && v >= 0)) return;
-    box.hidden = false;
-    const fmt = new Intl.NumberFormat("en-US");
-    const els = Object.keys(vals).map((k) => [$(`[data-k="${k}"]`, box)!, vals[k]] as const);
-    const asof = $('[data-k="asof"]', box);
-    if (asof && meta.generated_at) {
-      const d = new Date(meta.generated_at);
-      asof.textContent = `Live from cverdict.dev · updated ${d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
-    }
-    const count = () => {
-      if (reduced) return els.forEach(([el, v]) => (el.textContent = fmt.format(v)));
-      const t0 = performance.now();
-      const step = (now: number) => {
-        const p = Math.min(1, (now - t0) / 1400);
-        const e = 1 - Math.pow(1 - p, 3);
-        for (const [el, v] of els) el.textContent = fmt.format(Math.round(v * e));
-        if (p < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    };
-    onView(box, count, 0.4);
-  } catch {
-    /* offline or blocked: the section still works without numbers */
+  const meta = await cvMeta;
+  const c = meta?.counts;
+  const vals: Record<string, number> = {
+    published: Number(c?.window_published),
+    passed: Number(c?.window_passed),
+    exploited: Number(c?.window_by_tier?.exploited),
+  };
+  if (!ok(...Object.values(vals))) return;
+  box.hidden = false;
+  const asof = $('[data-k="asof"]', box);
+  if (asof && meta.generated_at) {
+    const d = new Date(meta.generated_at);
+    asof.textContent = `Live from cverdict.dev · updated ${d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC`;
   }
+  countUp(box, Object.keys(vals).map((k) => [$(`[data-k="${k}"]`, box)!, vals[k], (n: number) => fmt.format(n)] as const));
 }
 initCverdict();
