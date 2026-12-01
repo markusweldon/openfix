@@ -86,14 +86,207 @@ for (const btn of $$<HTMLButtonElement>(".copy")) {
   for (const el of $$(".reveal")) reduced ? el.classList.add("in") : io.observe(el);
 }
 
-/* ---------------- marquee: duplicate content for a seamless loop ---------------- */
-for (const row of $$(".marquee-row")) {
-  for (const child of Array.from(row.children)) {
-    const c = child.cloneNode(true) as HTMLElement;
-    c.setAttribute("aria-hidden", "true");
-    row.appendChild(c);
+/* ---------------- bring your own: your scanner finds it, any model fixes it, OpenFix proves it ---------------- */
+function initByo() {
+  const map = $("#byo");
+  const svg = $<SVGSVGElement>("#byo-wires");
+  const hub = $("#byo-hub");
+  if (!map || !svg || !hub) return;
+  const ins = $$("#byo .byo-in li");
+  const outs = $$("#byo .byo-out li");
+  const NS = "http://www.w3.org/2000/svg";
+  const wires = new Map<HTMLElement, { base: SVGPathElement; live: SVGPathElement }>();
+  const lit = new Set<HTMLElement>(); // what is lit now, so a redraw (resize, fonts loading) keeps it lit
+
+  // One wire per chip, between the chip and the fix card. On phones the map stacks, so there is one
+  // shared wire in (from the scanner grid) and one out (to the model grid).
+  const draw = () => {
+    svg.replaceChildren();
+    wires.clear();
+    const m = map.getBoundingClientRect();
+    const h = hub.getBoundingClientRect();
+    const stacked = getComputedStyle(map).gridTemplateColumns.split(" ").length === 1;
+    svg.classList.toggle("stacked", stacked); // a vertical line has a zero-width box, and a glow filter would hide it
+    const hx = h.left + h.width / 2 - m.left;
+    const hy = h.top + h.height / 2 - m.top;
+    const shared: Partial<Record<"in" | "out", { base: SVGPathElement; live: SVGPathElement }>> = {};
+    const add = (li: HTMLElement, side: "in" | "out") => {
+      if (stacked && shared[side]) {
+        wires.set(li, shared[side]!);
+        return;
+      }
+      const r = (stacked ? li.parentElement! : li).getBoundingClientRect();
+      let d: string;
+      if (stacked) {
+        const x = r.left + r.width / 2 - m.left;
+        const y = side === "in" ? r.bottom - m.top : r.top - m.top;
+        const edge = side === "in" ? h.top - m.top : h.bottom - m.top;
+        const mid = (y + edge) / 2;
+        d = side === "in" ? `M${x},${y} C${x},${mid} ${hx},${mid} ${hx},${edge}` : `M${hx},${edge} C${hx},${mid} ${x},${mid} ${x},${y}`;
+      } else {
+        const y = r.top + r.height / 2 - m.top;
+        const x = side === "in" ? r.right - m.left : r.left - m.left;
+        const edge = side === "in" ? h.left - m.left : h.right - m.left;
+        const mid = (x + edge) / 2;
+        d = side === "in" ? `M${x},${y} C${mid},${y} ${mid},${hy} ${edge},${hy}` : `M${edge},${hy} C${mid},${hy} ${mid},${y} ${x},${y}`;
+      }
+      const base = document.createElementNS(NS, "path");
+      base.setAttribute("d", d);
+      base.setAttribute("class", "base");
+      const live = document.createElementNS(NS, "path");
+      live.setAttribute("d", d);
+      live.setAttribute("pathLength", "1");
+      live.setAttribute("class", `live ${side}`);
+      svg.append(base, live);
+      wires.set(li, { base, live });
+      if (stacked) shared[side] = { base, live };
+    };
+    ins.forEach((li) => add(li, "in"));
+    outs.forEach((li) => add(li, "out"));
+    for (const li of lit) wires.get(li)?.live.classList.add("on");
+  };
+  draw();
+  new ResizeObserver(() => draw()).observe(map);
+  document.fonts?.ready.then(draw);
+
+  const light = (li: HTMLElement, on: boolean) => {
+    if (on) lit.add(li);
+    else lit.delete(li);
+    li.classList.toggle("on", on);
+    wires.get(li)?.live.classList.toggle("on", on);
+  };
+  const byKey = (list: HTMLElement[], k: string) => list.find((li) => li.dataset.k === k)!;
+
+  // The fix card.
+  const el = (sel: string) => $(sel, hub)!;
+  const stateEl = el(".fx-state");
+  const finding = el(".fx-finding");
+  const fTool = el(".fx-tool");
+  const fWhat = el(".fx-what");
+  const fWhere = el(".fx-where");
+  const del = el(".fx-del");
+  const adds = $$(".fx-add", hub);
+  const by = el(".fx-by");
+  const proofs = $$(".fx-proof b", hub);
+  const result = el(".fx-result");
+
+  interface Fix {
+    scanner: string;
+    model: string;
+    tool: string;
+    what: string;
+    where: string;
+    before: string;
+    after: string[];
+    by: string;
   }
+  // Realistic pairings: a different kind of bug from each scanner, fixed by a different model.
+  const FIXES: Fix[] = [
+    { scanner: "snyk", model: "claude", tool: "Snyk Code", what: "Command injection", where: "src/exec.js:9",
+      before: 'exec("ping -c 1 " + host);', after: ['execFile("ping", ["-c", "1", host]);'], by: "fixing with Claude" },
+    { scanner: "semgrep", model: "openai", tool: "Semgrep", what: "Path traversal", where: "src/files.js:11",
+      before: "target = path.join(base, userPath);", after: ["target = path.resolve(base, userPath);", "if (!target.startsWith(base)) throw …"], by: "fixing with GPT-5" },
+    { scanner: "github", model: "gemini", tool: "CodeQL", what: "SQL injection", where: "src/db/query.js:5",
+      before: 'db.query("… WHERE id = " + id);', after: ['db.query("… WHERE id = ?", [id]);'], by: "fixing with Gemini" },
+    { scanner: "trivy", model: "ollama", tool: "Trivy", what: "Container runs as root", where: "Dockerfile:12",
+      before: "USER root", after: ["USER node"], by: "fixing with a local model · code never leaves" },
+    { scanner: "sarif", model: "compat", tool: "Bandit SARIF", what: "Unsafe YAML load", where: "app/config.py:14",
+      before: "cfg = yaml.load(raw)", after: ["cfg = yaml.safe_load(raw)"], by: "fixing with DeepSeek · OpenAI-compatible API" },
+  ];
+
+  const clear = () => {
+    hub.classList.remove("done");
+    finding.classList.remove("on");
+    del.classList.remove("on");
+    adds.forEach((a) => {
+      a.classList.remove("on");
+      a.textContent = "";
+    });
+    by.textContent = "";
+    proofs.forEach((p) => p.classList.remove("ok"));
+    result.classList.remove("on");
+  };
+  const load = (f: Fix) => {
+    fTool.textContent = f.tool;
+    fWhat.textContent = f.what;
+    fWhere.textContent = f.where;
+    del.textContent = f.before;
+  };
+  const finish = (f: Fix) => {
+    load(f);
+    finding.classList.add("on");
+    del.classList.add("on");
+    f.after.forEach((line, i) => {
+      adds[i].textContent = line;
+      adds[i].classList.add("on");
+    });
+    by.textContent = f.by;
+    proofs.forEach((p) => p.classList.add("ok"));
+    result.classList.add("on");
+    hub.classList.add("done");
+    stateEl.textContent = "verified";
+  };
+
+  if (reduced) {
+    const f = FIXES[0];
+    light(byKey(ins, f.scanner), true);
+    light(byKey(outs, f.model), true);
+    finish(f);
+    return;
+  }
+
+  const type = async (target: HTMLElement, text: string) => {
+    target.classList.add("on");
+    for (let i = 1; i <= text.length; i++) {
+      target.textContent = text.slice(0, i);
+      await sleep(text[i - 1] === " " ? 18 : 26);
+    }
+  };
+  const vis = visibility(map);
+  (async () => {
+    for (;;) {
+      for (const f of FIXES) {
+        await whenShown(vis);
+        const inLi = byKey(ins, f.scanner);
+        const outLi = byKey(outs, f.model);
+        // 1. the scanner's finding lands on the card
+        load(f);
+        light(inLi, true);
+        stateEl.textContent = "finding in";
+        await sleep(700);
+        finding.classList.add("on");
+        await sleep(1300);
+        // 2. the model writes the patch
+        light(outLi, true);
+        stateEl.textContent = "fixing";
+        by.textContent = f.by;
+        await sleep(500);
+        del.classList.add("on");
+        await sleep(450);
+        for (let i = 0; i < f.after.length; i++) await type(adds[i], f.after[i]);
+        await sleep(500);
+        // 3. OpenFix proves it
+        stateEl.textContent = "proving";
+        for (const p of proofs) {
+          await sleep(550);
+          p.classList.add("ok");
+        }
+        await sleep(400);
+        result.classList.add("on");
+        hub.classList.add("done");
+        stateEl.textContent = "verified";
+        await sleep(2600);
+        light(inLi, false);
+        light(outLi, false);
+        clear();
+        stateEl.textContent = "";
+        await sleep(900); // let the card fade out completely before the next finding lands
+      }
+    }
+  })();
 }
+initByo();
+
 
 /* ---------------- hero: live pipeline ---------------- */
 type Check = "ok" | "bad" | "na";
@@ -178,7 +371,7 @@ function initRun() {
   const stations = $$(".st", run);
   const subs = stations.map((s) => $("[data-sub]", s)!);
   const defaults = subs.map((s) => s.innerHTML);
-  const pulse = $("#pulse")!;
+  const head = $("#rail-head")!;
   const fill = $("#rail-fill")!;
   const log = $("#run-log")!;
   const tally = $("#run-tally")!;
@@ -186,10 +379,21 @@ function initRun() {
   const checkEls = $$("[data-c]", run);
   const counts = { verified: 0, failed: 0, skipped: 0 };
 
-  const pos = (i: number) => `${10 + i * 20}%`;
-  const movePulse = (i: number, ms = 450) => {
-    pulse.animate([{ left: getComputedStyle(pulse).left }, { left: pos(i) }], { duration: ms, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" });
-    fill.animate([{ transform: getComputedStyle(fill).transform }, { transform: `scaleX(${i / 4})` }], { duration: ms, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" });
+  // Charge the line up to stage i. The streak at its leading edge takes the colour of the stage it's
+  // heading to, or the one given (blue for a bump with no model, red into Ship after a failed check).
+  // One knob for the pace of the whole pipeline: every pause and line fill below is multiplied by it.
+  const PACE = 1.5;
+  const wait = (ms: number) => sleep(ms * PACE);
+  const ease = "cubic-bezier(.45,0,.25,1)";
+  const advance = (i: number, ms = 450 * PACE, hue = stations[i].dataset.hue ?? "blue") => {
+    const pct = i * 25;
+    head.style.setProperty("--pc", `var(--${hue})`);
+    if (ms > 50) {
+      head.classList.add("on");
+      setTimeout(() => head.classList.remove("on"), ms + 80);
+    }
+    head.animate([{ left: getComputedStyle(head).left }, { left: `${pct}%` }], { duration: ms, easing: ease, fill: "forwards" });
+    fill.animate([{ clipPath: getComputedStyle(fill).clipPath }, { clipPath: `inset(0 ${100 - pct}% 0 0)` }], { duration: ms, easing: ease, fill: "forwards" });
   };
   const line = (text: string, cls = "") => {
     const d = document.createElement("div");
@@ -226,58 +430,57 @@ function initRun() {
     await whenShown(vis);
     reset();
     show(s);
-    pulse.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: "forwards" });
-    movePulse(0, 10);
-    await sleep(350);
+    advance(0, 10);
+    await wait(350);
     // ingest
     state(0, "active");
     line(`→ ${s.tool}  ${s.sev}  ${s.what}  ${s.where}`, "lg-blue");
-    await sleep(800);
+    await wait(800);
     stations[0].classList.replace("active", "done");
     // policy
-    movePulse(1);
-    await sleep(450);
+    advance(1);
+    await wait(450);
     state(1, s.policy.stop ? "stop" : "active");
     subs[1].textContent = s.policy.sub;
     line(`  ${s.policy.log}`, s.policy.stop ? "lg-red" : "lg-dim");
-    await sleep(1000);
+    await wait(1000);
     if (s.policy.stop || !s.fix) {
       for (const i of [2, 3, 4]) state(i, "off");
       counts.skipped++;
       setTally();
       line("  → skipped", "lg-dim");
-      await sleep(1800);
+      await wait(1800);
       return;
     }
     stations[1].classList.replace("active", "done");
     line("  rescan   finding reproduced on the original code", "lg-dim");
-    // fix
-    movePulse(2);
-    await sleep(450);
+    // fix (blue when no model is involved)
+    advance(2, 450 * PACE, s.fix.bypass ? "blue" : undefined);
+    await wait(450);
     if (s.fix.bypass) {
       state(2, "bypass");
       subs[2].textContent = s.fix.sub;
       line(`  fixer    ${s.fix.bypass}`, "lg-blue");
-      await sleep(1100);
+      await wait(1100);
     } else {
       state(2, "active");
       subs[2].textContent = s.fix.sub;
       line(`  agent    ${s.fix.sub}`, "lg-violet");
       for (const c of s.fix.calls ?? []) {
-        await sleep(380);
+        await wait(380);
         log.lastElementChild!.textContent = `  agent    ${c}`;
       }
-      await sleep(400);
+      await wait(400);
       stations[2].classList.replace("active", "done");
     }
     // verify
-    movePulse(3);
-    await sleep(450);
+    advance(3);
+    await wait(450);
     state(3, "active");
     const order: ("rescan" | "tests" | "regression")[] = ["rescan", "tests", "regression"];
     let failed = false;
     for (let k = 0; k < 3; k++) {
-      await sleep(420);
+      await wait(420);
       const el = checkEls.find((c) => c.dataset.c === order[k])!;
       const v = failed ? "na" : s.checks![k];
       el.className = v;
@@ -287,17 +490,17 @@ function initRun() {
     const checks = s.checks!.map((v, k) => glyph(failed && k > s.checks!.indexOf("bad") ? "na" : v, ["rescan", "tests", "regression test"][k]));
     line(`  ${checks.join("   ")}   → ${s.verdict}`, s.verdict === "verified" ? "lg-lime" : "lg-red");
     if (s.detail) line(`    ${s.detail}`, "lg-dim");
-    await sleep(500);
+    await wait(500);
     stations[3].classList.replace("active", failed ? "stop" : "done");
-    // ship
-    movePulse(4);
-    await sleep(450);
+    // ship (red when the fix failed verification)
+    advance(4, 450 * PACE, failed ? "red" : undefined);
+    await wait(450);
     state(4, failed ? "stop" : "active");
     subs[4].textContent = s.ship ?? "";
     if (!failed) line("  receipt.json  patch.diff  openfix.sarif  draft PR", "lg-amber");
     counts[s.verdict === "verified" ? "verified" : "failed"]++;
     setTally();
-    await sleep(2000);
+    await wait(2000);
   }
 
   if (reduced) {
@@ -306,7 +509,7 @@ function initRun() {
     for (const c of checkEls) c.className = "ok";
     subs[1].textContent = SCENARIOS[0].policy.sub;
     subs[2].textContent = SCENARIOS[0].fix!.sub;
-    fill.style.transform = "scaleX(1)";
+    fill.style.clipPath = "inset(0 0 0 0)";
     line("→ Semgrep  high  path-traversal-path-join-var  src/files.js:11", "lg-blue");
     line("  policy   autofix via rule 'code findings'", "lg-dim");
     line("  ✔ rescan   ✔ tests   ✔ regression test   → verified", "lg-lime");
