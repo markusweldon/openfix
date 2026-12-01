@@ -1531,40 +1531,129 @@ async function initCverdict() {
 }
 initCverdict();
 
-/* ---------------- hero mark: the logo's ring draws once per check, then the check lands ---------------- */
+/* ---------------- hero mark: the logo is the machine, findings in and verified fixes out ---------------- */
 function initHud() {
   const hud = $("#hud");
-  if (!hud) return;
+  const box = $(".mc", hud ?? undefined);
+  if (!hud || !box) return;
   const ring = $<SVGPathElement>(".bm-ring", hud)!;
   const steps = $$(".hud-steps span", hud);
+  type F = { tool: string; sev: string; what: string; where: string; by: string; pr: number };
+  const FINDINGS: F[] = [
+    { tool: "Snyk", sev: "high", what: "SQL injection", where: "api/users.js:42", by: "Claude", pr: 128 },
+    { tool: "Semgrep", sev: "high", what: "path traversal", where: "src/files.js:11", by: "GPT", pr: 129 },
+    { tool: "Trivy", sev: "critical", what: "lodash 4.17.20", where: "package.json", by: "no model", pr: 130 },
+    { tool: "CodeQL", sev: "medium", what: "reflected XSS", where: "web/render.ts:88", by: "Gemini", pr: 131 },
+    { tool: "Gitleaks", sev: "high", what: "hard-coded secret", where: "config/prod.yml:3", by: "Ollama", pr: 132 },
+  ];
+  const span = (cls: string, text: string) => {
+    const e = document.createElement(cls === "b" ? "b" : "span");
+    if (cls !== "b") e.className = cls;
+    e.textContent = text;
+    return e;
+  };
+  const chipIn = (f: F) => {
+    const el = document.createElement("div");
+    el.className = "mc-chip mono";
+    el.append(span("b", f.tool), span(f.sev === "medium" ? "sev medium" : "sev", f.sev), span("what", f.what), span("where", f.where));
+    return el;
+  };
+  const chipOut = (f: F) => {
+    const el = document.createElement("div");
+    el.className = "mc-chip out mono";
+    el.append(span("ok", "✔"), span("b", f.what), span(f.by === "no model" ? "by det" : "by", f.by), span("where", `draft PR #${f.pr}`));
+    return el;
+  };
+  const place = (el: HTMLElement, y: number, s = 1, o = 1) => {
+    el.style.transform = `translate(-50%, ${y}px) scale(${s})`;
+    el.style.opacity = String(o);
+  };
+  const enter = (el: HTMLElement, fromY: number, y: number, o = 1) => {
+    el.style.transition = "none";
+    place(el, fromY, 0.96, 0);
+    box.append(el);
+    void el.offsetWidth;
+    el.style.transition = "";
+    place(el, y, 1, o);
+  };
   const setRing = (v: number) => (ring.style.strokeDashoffset = String(v));
+  const IN_A = 68;
+  const IN_B = 16;
+  const OUT = [404, 450, 496];
+
+  let k = 0;
+  const next = () => FINDINGS[k++ % FINDINGS.length];
+  let a = { f: next(), el: null as unknown as HTMLElement };
+  let b = { f: next(), el: null as unknown as HTMLElement };
+  a.el = chipIn(a.f);
+  b.el = chipIn(b.f);
+  const outs: HTMLElement[] = [];
+
   if (reduced) {
+    enter(a.el, IN_A, IN_A);
+    enter(b.el, IN_B, IN_B, 0.5);
+    [FINDINGS[4], FINDINGS[3]].forEach((f, i) => {
+      const o = chipOut(f);
+      enter(o, OUT[i], OUT[i], i ? 0.6 : 1);
+    });
     setRing(0);
     steps.forEach((s) => (s.className = "s-ok"));
     hud.classList.add("done");
     return;
   }
+
+  enter(a.el, IN_A - 30, IN_A);
+  enter(b.el, IN_B - 30, IN_B, 0.5);
   const vis = visibility(hud);
   (async () => {
-    await sleep(700); // the tile pops in first
+    await sleep(900);
     for (;;) {
       await whenShown(vis);
-      for (let i = 0; i < steps.length; i++) {
+      // The next finding slides down the wire into the tile.
+      const cur = a;
+      place(cur.el, 150, 0.6, 0);
+      a = b;
+      place(a.el, IN_A, 1, 1);
+      b = { f: next(), el: chipIn(FINDINGS[(k - 1) % FINDINGS.length]) };
+      enter(b.el, IN_B - 30, IN_B, 0.5);
+      await sleep(450);
+      cur.el.remove();
+
+      // A model writes the fix.
+      hud.classList.add("fixing");
+      steps[0].className = "s-fix";
+      await sleep(900);
+      hud.classList.remove("fixing");
+      steps[0].className = "s-ok";
+
+      // Three checks, one stroke of the ring each.
+      for (let i = 1; i < steps.length; i++) {
         steps[i].className = "s-run";
-        await sleep(280);
-        setRing(100 - ((i + 1) * 100) / steps.length);
-        await sleep(720);
+        await sleep(200);
+        setRing(100 - (i * 100) / (steps.length - 1));
+        await sleep(480);
         steps[i].className = "s-ok";
       }
-      await sleep(120);
       hud.classList.add("done");
-      await sleep(3600);
-      // Rewind: the check lifts, then the ring unwinds.
+      await sleep(250);
+
+      // A verified fix drops out of the bottom.
+      const o = chipOut(cur.f);
+      enter(o, 330, OUT[0]);
+      outs.unshift(o);
+      outs.forEach((el, i) => i > 0 && place(el, OUT[i] ?? OUT[OUT.length - 1] + 30, 1, i === 1 ? 0.6 : i === 2 ? 0.25 : 0));
+      if (outs.length > 3) {
+        const gone = outs.pop()!;
+        setTimeout(() => gone.remove(), 700);
+      }
+      await sleep(1500);
+
+      // Reset for the next finding.
       hud.classList.remove("done");
       steps.forEach((s) => (s.className = ""));
-      await sleep(300);
+      await sleep(200);
       setRing(100);
-      await sleep(1100);
+      await sleep(550);
     }
   })();
 }
