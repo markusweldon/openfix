@@ -1530,3 +1530,60 @@ async function initCverdict() {
   countUp(box, Object.keys(vals).map((k) => [$(`[data-k="${k}"]`, box)!, vals[k], (n: number) => fmt.format(n)] as const));
 }
 initCverdict();
+
+/* ---------------- hero mark: the logo as a verification HUD ---------------- */
+function initHud() {
+  const hud = $("#hud");
+  if (!hud) return;
+  const arcs = $$(".hud-arc", hud);
+  const tags = $$(".hud-tag", hud);
+  const read = $("#hud-read")!;
+  const box = $(".hud-3d", hud)!;
+  const setRead = (html: string) => (read.innerHTML = html);
+  const done = () => {
+    arcs.forEach((a) => a.classList.add("on"));
+    tags.forEach((t) => (t.className = "hud-tag mono ok"));
+    hud.classList.add("done");
+    setRead("verified <b>3/3</b> · receipt <b>sha256:36cd2f68…</b>");
+  };
+  if (reduced) return done();
+
+  // A gentle 3D tilt toward the pointer.
+  const hero = hud.closest(".hero") ?? document.body;
+  hero.addEventListener("pointermove", (e) => {
+    const r = hud.getBoundingClientRect();
+    const dx = ((e as PointerEvent).clientX - (r.left + r.width / 2)) / innerWidth;
+    const dy = ((e as PointerEvent).clientY - (r.top + r.height / 2)) / innerHeight;
+    box.style.setProperty("--ry", `${(dx * 18).toFixed(2)}deg`);
+    box.style.setProperty("--rx", `${(-dy * 14).toFixed(2)}deg`);
+  });
+  hero.addEventListener("pointerleave", () => {
+    box.style.setProperty("--ry", "0deg");
+    box.style.setProperty("--rx", "0deg");
+  });
+
+  const vis = visibility(hud);
+  (async () => {
+    await sleep(1300); // let the intro draw the ring first
+    for (;;) {
+      await whenShown(vis);
+      hud.classList.add("reset");
+      hud.classList.remove("done");
+      arcs.forEach((a) => a.classList.remove("on"));
+      tags.forEach((t) => (t.className = "hud-tag mono"));
+      setRead("verify <b>0/3</b>");
+      await sleep(450);
+      hud.classList.remove("reset");
+      for (let i = 0; i < arcs.length; i++) {
+        tags[i].classList.add("run");
+        setRead(`verify <b>${i}/3</b> · ${tags[i].textContent}…`);
+        arcs[i].classList.add("on");
+        await sleep(850);
+        tags[i].classList.replace("run", "ok");
+      }
+      done();
+      await sleep(3600);
+    }
+  })();
+}
+initHud();

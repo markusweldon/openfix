@@ -81,7 +81,7 @@
         </div>
         <div class="wrap hero-in">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="pill pill-lime">v0.4</span> Open source · MIT · alpha</p>
+            <p class="eyebrow"><span class="pill pill-lime">v0.4 alpha</span> Vendor-neutral · Model-agnostic · Open source</p>
             <h1 id="hero-title">
               Scanner findings in.<br />
               <span class="lime">Verified fixes out.</span>
@@ -110,22 +110,64 @@
             </div>
           </div>
 
-          <div class="hero-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64" class="big-mark">
-              <defs>
-                <radialGradient id="tileGlow" cx="50%" cy="40%" r="70%">
-                  <stop offset="0" stop-color="#d9fb6e" />
-                  <stop offset="1" stop-color="#C6F432" />
-                </radialGradient>
-              </defs>
-              <rect class="bm-tile" width="64" height="64" rx="17.28" fill="url(#tileGlow)" />
-              <path class="bm-ring" pathLength="100" d="M45.77 30.4 A15 15 0 1 1 31 18" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" />
-              <path class="bm-check" pathLength="100" d="M23.5 33.5 L30 40 L48.5 17" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <div class="orbit o1"><span>rescan ✔</span></div>
-            <div class="orbit o2"><span>tests ✔</span></div>
-            <div class="orbit o3"><span>regression ✔</span></div>
+          <div class="hero-mark hud" id="hud" aria-hidden="true">
+            <div class="hud-3d">
+              <svg class="hud-svg" viewBox="0 0 400 400">
+                <circle class="hud-ticks" cx="200" cy="200" r="188" />
+                <circle class="hud-spin" cx="200" cy="200" r="176" />
+                <circle class="hud-spin2" cx="200" cy="200" r="148" />
+                <g class="hud-traces">
+                  <path d="M270 165H305L325 145H338" /><path d="M270 235H300L322 257H334" />
+                  <path d="M130 165H95L75 145H62" /><path d="M130 235H100L78 257H66" />
+                  <path d="M165 130V95L145 75V64" /><path d="M235 130V100L257 78V66" />
+                  <path d="M165 270V305L145 325V336" /><path d="M235 270V300L257 322V334" />
+                </g>
+                <g class="hud-pulses">
+                  <path d="M338 145H325L305 165H270" /><path d="M66 257H78L100 235H130" />
+                  <path d="M165 64V75L165 95V130" /><path d="M257 334V322L235 300V270" />
+                </g>
+                <g class="hud-pads">
+                  <circle cx="338" cy="145" r="3.5" /><circle cx="334" cy="257" r="3.5" /><circle cx="62" cy="145" r="3.5" /><circle cx="66" cy="257" r="3.5" />
+                  <circle cx="145" cy="64" r="3.5" /><circle cx="257" cy="66" r="3.5" /><circle cx="145" cy="336" r="3.5" /><circle cx="257" cy="334" r="3.5" />
+                </g>
+                <g class="hud-arcs">
+                  <path class="hud-track" d="M67.3 107.1A162 162 0 0 1 332.7 107.1" /><path class="hud-arc" data-a="0" pathLength="100" d="M67.3 107.1A162 162 0 0 1 332.7 107.1" />
+                  <path class="hud-track" d="M346.8 131.5A162 162 0 0 1 214.1 361.4" /><path class="hud-arc" data-a="1" pathLength="100" d="M346.8 131.5A162 162 0 0 1 214.1 361.4" />
+                  <path class="hud-track" d="M185.9 361.4A162 162 0 0 1 53.2 131.5" /><path class="hud-arc" data-a="2" pathLength="100" d="M185.9 361.4A162 162 0 0 1 53.2 131.5" />
+                </g>
+              </svg>
+              <div class="hud-tile">
+                <svg viewBox="0 0 64 64" class="big-mark">
+                  <defs>
+                    <radialGradient id="tileGlow" cx="50%" cy="40%" r="70%">
+                      <stop offset="0" stop-color="#d9fb6e" />
+                      <stop offset="1" stop-color="#C6F432" />
+                    </radialGradient>
+                  </defs>
+                  <rect class="bm-tile" width="64" height="64" rx="17.28" fill="url(#tileGlow)" />
+                  <path class="bm-ring" pathLength="100" d="M45.77 30.4 A15 15 0 1 1 31 18" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" />
+                  <path class="bm-check" pathLength="100" d="M23.5 33.5 L30 40 L48.5 17" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="hud-dots"></span>
+                <span class="hud-scan"></span>
+                <i class="hud-c c1"></i><i class="hud-c c2"></i><i class="hud-c c3"></i><i class="hud-c c4"></i>
+              </div>
+              <span class="hud-tag mono" data-t="0" style="--x: 50%; --y: 9.5%">rescan</span>
+              <span class="hud-tag mono" data-t="1" style="--x: 85%; --y: 70.3%">tests</span>
+              <span class="hud-tag mono" data-t="2" style="--x: 15%; --y: 70.3%">regression</span>
+            </div>
+            <p class="hud-read mono" id="hud-read">verify <b>0/3</b></p>
           </div>
+        </div>
+
+        <!-- WHY IT'S DIFFERENT, AT A GLANCE -->
+        <div class="wrap">
+          <ul class="pillars" aria-label="What makes OpenFix different">
+            <li class="pl reveal" style="--hue: var(--lime)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" /></svg></span><b>Proven, not suggested</b><span>Every fix passes a rescan, the tests and a regression test that fails on the old code.</span></li>
+            <li class="pl reveal" style="--hue: var(--blue)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h6" /></svg></span><b>Vendor-neutral</b><span>Snyk, Semgrep, CodeQL, Trivy or any SARIF. Keep the scanners already in place.</span></li>
+            <li class="pl reveal" style="--hue: var(--violet)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12" /></svg></span><b>Model-agnostic</b><span>Claude, GPT, Gemini or a local model. Switch with one flag, pay only for tokens that count.</span></li>
+            <li class="pl reveal" style="--hue: var(--amber)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg></span><b>Signed receipts</b><span>In-toto evidence for every fix. Audit becomes a command, not a meeting.</span></li>
+          </ul>
         </div>
 
         <!-- LIVE PIPELINE -->
@@ -183,8 +225,13 @@
       <section class="sec prob" id="problem" aria-labelledby="prob-title">
         <div class="wrap">
           <p class="kicker mono">The problem</p>
-          <h2 id="prob-title">Scanners got faster. <span class="prob-dim">Fixing didn't.</span></h2>
-          <p class="narrow">Every scan adds findings, and every finding becomes a ticket that waits for an engineer. The queue grows faster than anyone can work through it, and AI is now finding vulnerabilities faster than ever.</p>
+          <h2 id="prob-title">The backlog grew. <span class="prob-dim">The team didn't.</span></h2>
+          <p class="narrow">Every scanner adds findings, and the count only goes up. Burning it down properly is still manual work, one ticket at a time, for a security team that didn't get any bigger.</p>
+          <ul class="prob-why">
+            <li class="reveal"><b class="mono">01</b><div><strong>Volume isn’t the risk.</strong> Plenty of findings are noise. The dangerous ones sit among them, waiting.</div></li>
+            <li class="reveal"><b class="mono">02</b><div><strong>Low severity isn’t low risk.</strong> Attackers now use AI to find and chain the lows and mediums left in backlogs.</div></li>
+            <li class="reveal"><b class="mono">03</b><div><strong>Fixing didn’t scale.</strong> Suggestions still need someone to check them. That someone is the bottleneck.</div></li>
+          </ul>
           <div class="prob-grid" id="prob-live" hidden>
             <div class="prob-stats">
               <div class="ps"><b class="mono" data-k="ytd"></b><span>CVEs published in <i data-k="year"></i> so far</span><em class="mono" data-k="vsprev"></em></div>
@@ -226,14 +273,14 @@
             </div>
             <p class="bk-cap" id="bk-cap">Scanners add findings faster than anyone can fix them by hand.</p>
           </div>
-          <p class="prob-turn">OpenFix closes the gap: it turns findings into fixes that are <span class="lime">already proven</span>.</p>
+          <p class="prob-turn">OpenFix burns down the backlog properly: it drops findings a fresh scan can’t reproduce, fixes the real ones, and <span class="lime">proves every fix</span>.</p>
         </div>
       </section>
 
       <!-- BRING YOUR OWN SCANNER AND MODEL -->
       <section class="byo" aria-labelledby="byo-title">
         <div class="wrap">
-          <p class="kicker mono center">Vendor-neutral by design</p>
+          <p class="kicker mono center">Vendor-neutral. Model-agnostic.</p>
           <h2 id="byo-title" class="center"><span class="lime">Verified fixes.</span> Any scanner. Any model.</h2>
           <p class="byo-sub center">OpenFix reads findings from Snyk, Semgrep, CodeQL, Trivy or any SARIF report, fixes them with Claude, GPT, Gemini or a local model, and proves every patch with a rescan, the test suite and a new regression test. Only proven fixes ship.</p>
           <div class="byo-map" id="byo">
