@@ -1531,58 +1531,40 @@ async function initCverdict() {
 }
 initCverdict();
 
-/* ---------------- hero mark: the logo as a verification HUD ---------------- */
+/* ---------------- hero mark: the logo's ring draws once per check, then the check lands ---------------- */
 function initHud() {
   const hud = $("#hud");
   if (!hud) return;
-  const arcs = $$(".hud-arc", hud);
-  const tags = $$(".hud-tag", hud);
-  const read = $("#hud-read")!;
-  const setRead = (html: string) => (read.innerHTML = html);
-  const done = () => {
-    arcs.forEach((a) => a.classList.add("on"));
-    tags.forEach((t) => (t.className = "hud-tag mono ok"));
+  const ring = $<SVGPathElement>(".bm-ring", hud)!;
+  const steps = $$(".hud-steps span", hud);
+  const setRing = (v: number) => (ring.style.strokeDashoffset = String(v));
+  if (reduced) {
+    setRing(0);
+    steps.forEach((s) => (s.className = "s-ok"));
     hud.classList.add("done");
-    setRead("verified <b>3/3</b> · receipt signed");
-  };
-  if (reduced) return done();
-
-  // The tile drifts a few pixels toward the pointer.
-  const hero = hud.closest(".hero") ?? document.body;
-  const tile = $(".hud-tile", hud)!;
-  hero.addEventListener("pointermove", (e) => {
-    const r = hud.getBoundingClientRect();
-    const dx = ((e as PointerEvent).clientX - (r.left + r.width / 2)) / innerWidth;
-    const dy = ((e as PointerEvent).clientY - (r.top + r.height / 2)) / innerHeight;
-    tile.style.setProperty("--tx", `${(dx * 10).toFixed(1)}px`);
-    tile.style.setProperty("--ty", `${(dy * 10).toFixed(1)}px`);
-  });
-  hero.addEventListener("pointerleave", () => {
-    tile.style.setProperty("--tx", "0px");
-    tile.style.setProperty("--ty", "0px");
-  });
-
+    return;
+  }
   const vis = visibility(hud);
   (async () => {
-    await sleep(1300); // let the intro draw the ring first
+    await sleep(700); // the tile pops in first
     for (;;) {
       await whenShown(vis);
-      hud.classList.add("reset");
-      hud.classList.remove("done");
-      arcs.forEach((a) => a.classList.remove("on"));
-      tags.forEach((t) => (t.className = "hud-tag mono"));
-      setRead("verify <b>0/3</b>");
-      await sleep(450);
-      hud.classList.remove("reset");
-      for (let i = 0; i < arcs.length; i++) {
-        tags[i].classList.add("run");
-        setRead(`verify <b>${i}/3</b> · ${tags[i].textContent}`);
-        arcs[i].classList.add("on");
-        await sleep(850);
-        tags[i].classList.replace("run", "ok");
+      for (let i = 0; i < steps.length; i++) {
+        steps[i].className = "s-run";
+        await sleep(280);
+        setRing(100 - ((i + 1) * 100) / steps.length);
+        await sleep(720);
+        steps[i].className = "s-ok";
       }
-      done();
+      await sleep(120);
+      hud.classList.add("done");
       await sleep(3600);
+      // Rewind: the check lifts, then the ring unwinds.
+      hud.classList.remove("done");
+      steps.forEach((s) => (s.className = ""));
+      await sleep(300);
+      setRing(100);
+      await sleep(1100);
     }
   })();
 }

@@ -1045,42 +1045,23 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
   .pc-live i, .pp-live i, .lg-cells i.mod.think, .pc-bars.in .pc-bar:last-child { animation: none; }
 }
 
-/* ---------- hero mark: a quiet verification HUD around the logo ---------- */
-.hero-mark { width: min(380px, 32vw); }
-.hud-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.hud-orbit { fill: none; stroke: rgba(125, 178, 255, 0.16); stroke-width: 1; stroke-dasharray: 2 7; transform-origin: 200px 200px; animation: hud-rot 60s linear infinite; }
-@keyframes hud-rot { to { transform: rotate(360deg); } }
-.hud-traces path { fill: none; stroke: rgba(242, 245, 250, 0.09); stroke-width: 1.25; }
-.hud-pulses path { fill: none; stroke: var(--blue); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 10 200; stroke-dashoffset: 10; opacity: 0.8; animation: hud-flow 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite; transition: stroke 0.5s; }
-.hud-pulses path:nth-child(2) { animation-delay: -1.07s; stroke: var(--violet); }
-.hud-pulses path:nth-child(3) { animation-delay: -2.13s; }
-@keyframes hud-flow { from { stroke-dashoffset: 10; } to { stroke-dashoffset: -150; } }
-.hud.done .hud-pulses path { stroke: var(--lime); }
-.hud-pads circle { fill: var(--ink); stroke: rgba(242, 245, 250, 0.25); stroke-width: 1; transition: stroke 0.5s; }
-.hud.done .hud-pads circle { stroke: rgba(198, 244, 50, 0.7); }
-.hud-track { fill: none; stroke: rgba(242, 245, 250, 0.08); stroke-width: 1.5; stroke-linecap: round; }
-.hud-arc { fill: none; stroke: var(--lime); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0.9; filter: drop-shadow(0 0 3px rgba(198, 244, 50, 0.5)); transition: stroke-dashoffset 0.8s cubic-bezier(0.6, 0, 0.3, 1), opacity 0.4s; }
-.hud-arc.on { stroke-dashoffset: 0; }
-.hud.reset .hud-arc { opacity: 0; }
-
-.hud-tile { position: absolute; left: 32.5%; top: 32.5%; width: 35%; height: 35%; transition: transform 0.3s ease-out; transform: translate(var(--tx, 0), var(--ty, 0)); }
-.hud-tile .big-mark { position: absolute; inset: 0; filter: drop-shadow(0 24px 60px rgba(198, 244, 50, 0.28)); transition: filter 0.5s; }
-.hud.done .hud-tile .big-mark { filter: drop-shadow(0 24px 60px rgba(198, 244, 50, 0.42)); }
-.hero-mark .bm-check { animation: none; stroke-dashoffset: 100; transition: stroke-dashoffset 0.5s cubic-bezier(0.5, 0, 0.2, 1); }
+/* ---------- hero mark: the logo's own ring draws once per check ---------- */
+.hero-mark.hud { width: min(280px, 24vw); }
+.hud-glow { position: absolute; inset: -30%; border-radius: 50%; background: radial-gradient(circle, rgba(198, 244, 50, 0.22), transparent 62%); opacity: 0.55; transition: opacity 0.9s ease; pointer-events: none; }
+.hud.done .hud-glow { opacity: 1; }
+.hud-float { position: absolute; inset: 0; animation: float 7s ease-in-out infinite; }
+.hud .big-mark { position: absolute; inset: 0; width: 100%; height: 100%; animation: none; filter: drop-shadow(0 30px 70px rgba(198, 244, 50, 0.3)); }
+.hud-ripple { position: absolute; inset: 0; border-radius: 27%; border: 2px solid var(--lime); opacity: 0; pointer-events: none; }
+.hud.done .hud-ripple { animation: hud-ripple 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes hud-ripple { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(1.5); opacity: 0; } }
+.hud .bm-ring { animation: none; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.7s cubic-bezier(0.6, 0, 0.3, 1); }
+.hud .bm-check { animation: none; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset 0.45s cubic-bezier(0.5, 0, 0.2, 1); }
 .hud.done .bm-check { stroke-dashoffset: 0; }
-.hud-scan { position: absolute; inset: 0; border-radius: 27%; overflow: hidden; pointer-events: none; }
-.hud-scan::after { content: ""; position: absolute; left: -10%; right: -10%; height: 40%; top: -45%; background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.28), transparent); animation: hud-scan 4.5s ease-in-out infinite; }
-@keyframes hud-scan { 0%, 55% { top: -45%; } 100% { top: 110%; } }
-
-.hud-tag { position: absolute; left: var(--x); top: var(--y); transform: translate(var(--ax, -50%), -50%); font-size: 11px; letter-spacing: 0.04em; color: var(--dim); white-space: nowrap; transition: color 0.35s; }
-.hud-tag::before { content: "○ "; }
-.hud-tag.run { color: var(--blue); }
-.hud-tag.run::before { content: "◌ "; }
-.hud-tag.ok { color: var(--lime); }
-.hud-tag.ok::before { content: "✔ "; }
-.hud-read { position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); margin: 0; font-size: 11px; color: var(--dim); white-space: nowrap; }
-.hud-read b { color: var(--muted); font-weight: 500; }
-.hud.done .hud-read b { color: var(--lime); }
+.hud-steps { position: absolute; left: 50%; top: calc(100% + 26px); transform: translateX(-50%); display: flex; gap: 18px; margin: 0; font-size: 11.5px; letter-spacing: 0.03em; white-space: nowrap; }
+.hud-steps span { color: var(--dim); transition: color 0.35s ease; }
+.hud-steps span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+.hud-steps span.s-run { color: var(--blue); }
+.hud-steps span.s-ok { color: var(--lime); }
 
 /* ---------- value strip ---------- */
 .pillars { list-style: none; margin: 40px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }

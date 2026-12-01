@@ -111,22 +111,9 @@
           </div>
 
           <div class="hero-mark hud" id="hud" aria-hidden="true">
-            <svg class="hud-svg" viewBox="0 0 400 400">
-              <circle class="hud-orbit" cx="200" cy="200" r="174" />
-              <g class="hud-traces">
-                <path d="M340 135L305 170H270" /><path d="M200 362V270" /><path d="M60 135L95 170H130" />
-              </g>
-              <g class="hud-pulses">
-                <path d="M340 135L305 170H270" /><path d="M200 362V270" /><path d="M60 135L95 170H130" />
-              </g>
-              <g class="hud-pads"><circle cx="340" cy="135" r="2.5" /><circle cx="200" cy="362" r="2.5" /><circle cx="60" cy="135" r="2.5" /></g>
-              <g class="hud-arcs">
-                <path class="hud-track" d="M85.1 103.6A150 150 0 0 1 314.9 103.6" /><path class="hud-arc" pathLength="100" d="M85.1 103.6A150 150 0 0 1 314.9 103.6" />
-                <path class="hud-track" d="M341.0 148.7A150 150 0 0 1 226.0 347.7" /><path class="hud-arc" pathLength="100" d="M341.0 148.7A150 150 0 0 1 226.0 347.7" />
-                <path class="hud-track" d="M174.0 347.7A150 150 0 0 1 59.0 148.7" /><path class="hud-arc" pathLength="100" d="M174.0 347.7A150 150 0 0 1 59.0 148.7" />
-              </g>
-            </svg>
-            <div class="hud-tile">
+            <span class="hud-glow"></span>
+            <div class="hud-float">
+              <span class="hud-ripple"></span>
               <svg viewBox="0 0 64 64" class="big-mark">
                 <defs>
                   <radialGradient id="tileGlow" cx="50%" cy="40%" r="70%">
@@ -138,12 +125,8 @@
                 <path class="bm-ring" pathLength="100" d="M45.77 30.4 A15 15 0 1 1 31 18" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" />
                 <path class="bm-check" pathLength="100" d="M23.5 33.5 L30 40 L48.5 17" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
-              <span class="hud-scan"></span>
             </div>
-            <span class="hud-tag mono" style="--x: 50%; --y: 4.5%">rescan</span>
-            <span class="hud-tag mono" style="--x: 89%; --y: 72.8%; --ax: 0%">tests</span>
-            <span class="hud-tag mono" style="--x: 11%; --y: 72.8%; --ax: -100%">regression</span>
-            <p class="hud-read mono" id="hud-read">verify <b>0/3</b></p>
+            <p class="hud-steps mono"><span>rescan</span><span>tests</span><span>regression</span></p>
           </div>
         </div>
 
