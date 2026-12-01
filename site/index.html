@@ -194,14 +194,22 @@
               <div class="ps"><b class="mono" data-k="ai"></b><span data-k="ailabel">CVEs credited to an AI system</span><em class="mono" data-k="aiprev"></em></div>
             </div>
             <figure class="prob-chart">
-              <figcaption class="mono">CVEs published per month</figcaption>
+              <figcaption class="mono"><span>CVEs published per month</span><span class="pc-live"><i></i>live</span></figcaption>
               <div class="pc-plot">
+                <div class="pc-grid mono" id="pc-grid" aria-hidden="true"></div>
                 <div class="pc-bars" id="pc-bars"></div>
+                <div class="pc-scan" aria-hidden="true"></div>
                 <div class="pc-tip mono" id="pc-tip" hidden></div>
               </div>
               <div class="pc-axis mono" id="pc-axis"></div>
               <table class="sr-only" id="pc-table"><caption>CVEs published per month</caption><thead><tr><th>Month</th><th>CVEs</th></tr></thead><tbody></tbody></table>
             </figure>
+          </div>
+          <div class="prob-pulse mono" id="prob-pulse" hidden>
+            <span class="pp-live"><i></i>live</span>
+            <span>A new CVE every <b data-k="every"></b> at the 30-day rate</span>
+            <span class="pp-bar" aria-hidden="true"><i></i></span>
+            <span class="pp-since">≈ <b data-k="since">0</b> since you opened this page</span>
           </div>
           <p class="prob-src small dim" id="prob-src" hidden></p>
           <p class="prob-turn">OpenFix closes the gap: it turns findings into fixes that are <span class="lime">already proven</span>.</p>
@@ -243,24 +251,6 @@
         </div>
       </section>
 
-
-      <!-- WHY NOT BUILT-IN AUTOFIX -->
-      <section class="sec sec-alt" id="different" aria-labelledby="diff-title">
-        <div class="wrap">
-          <p class="kicker mono">Why not built-in autofix?</p>
-          <h2 id="diff-title">Most autofix suggests. <span class="lime">OpenFix proves.</span></h2>
-          <p class="narrow">More scanners ship their own autofix. It's convenient, but it usually fixes that scanner's findings with that vendor's model, and leaves you to trust the result. OpenFix is built the other way round.</p>
-          <div class="diff" role="table" aria-label="Typical built-in autofix compared with OpenFix">
-            <div class="diff-row diff-head" role="row"><span role="columnheader"></span><span role="columnheader">Typical built-in autofix</span><span role="columnheader" class="diff-of">OpenFix</span></div>
-            <div class="diff-row reveal" role="row"><span role="rowheader">Findings it fixes</span><span role="cell">Usually its own scanner's</span><span role="cell">Any scanner: Snyk, Semgrep, CodeQL, Trivy, Dependabot or any SARIF</span></div>
-            <div class="diff-row reveal" role="row"><span role="rowheader">Model</span><span role="cell">The vendor's choice</span><span role="cell">Any model, or one running locally so code never leaves</span></div>
-            <div class="diff-row reveal" role="row"><span role="rowheader">Before a fix reaches you</span><span role="cell">A suggested patch to review</span><span role="cell">Rescan, tests, and a regression test that must fail on the old code</span></div>
-            <div class="diff-row reveal" role="row"><span role="rowheader">Evidence</span><span role="cell">Rarely anything to re-check</span><span role="cell">A signed in-toto receipt for every fix</span></div>
-            <div class="diff-row reveal" role="row"><span role="rowheader">What it may touch</span><span role="cell">The vendor's settings</span><span role="cell">Policy as code in the repo: rules, protected paths, budgets</span></div>
-            <div class="diff-row reveal" role="row"><span role="rowheader">Where it runs</span><span role="cell">Usually the vendor's cloud</span><span role="cell">In CI or on a laptop. Open source, MIT</span></div>
-          </div>
-        </div>
-      </section>
 
       <!-- HOW IT WORKS -->
       <section class="sec" id="how" aria-labelledby="how-title">
@@ -344,6 +334,86 @@
               <p><code>patch.diff</code>, a signed <code>receipt.json</code>, SARIF <code>fixes[]</code> and, for verified autofixes, a draft PR. It never merges.</p>
             </li>
           </ol>
+        </div>
+      </section>
+
+      <!-- TRY IT -->
+      <section class="sec sec-alt" id="cli" aria-labelledby="cli-title">
+        <div class="wrap">
+          <p class="kicker mono">Try it in a minute</p>
+          <h2 id="cli-title">Two scanners in. Two verified fixes out.</h2>
+          <div class="term" id="term">
+            <div class="term-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono dim">openfix-demo</span><button class="term-replay mono" id="term-replay" type="button">↻ replay</button></div>
+            <pre class="term-body mono" id="term-body" aria-label="Terminal recording"></pre>
+          </div>
+          <p class="small dim center">
+            Replayed from the demo in the repo: Snyk Code, Semgrep and the tests are real, the model's tool calls are
+            recorded. The draft PR it opened is live at
+            <a href="https://github.com/markusweldon/openfix-demo/pull/2">markusweldon/openfix-demo#2</a>.
+          </p>
+          <div class="try">
+            <div class="try-head"><span class="mono">Run it yourself · <span class="lime">no API key needed</span></span><button class="copy" data-copy-from="try-cmd" aria-label="Copy commands">Copy</button></div>
+            <pre class="mini-cmd mono left" id="try-cmd"><code>git clone https://github.com/markusweldon/openfix &amp;&amp; cd openfix
+pip install -e . semgrep
+cd examples/vulnerable-app
+openfix fix findings/semgrep.sarif --only path-traversal-path-join-var \
+  --model scripted:demo/path-traversal.script.yaml --sandbox local</code></pre>
+            <div class="cta center">
+              <a class="btn btn-lime" href="https://github.com/markusweldon/openfix#quick-start">Quick start</a>
+              <a class="btn btn-ghost" href="https://pypi.org/project/openfix-cli/">PyPI</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WHY OPENFIX -->
+      <section class="sec" id="different" aria-labelledby="diff-title">
+        <div class="wrap">
+          <p class="kicker mono">Why OpenFix</p>
+          <h2 id="diff-title">Other autofix asks for trust. <span class="lime">OpenFix shows its work.</span></h2>
+          <p class="narrow">Built-in autofix is convenient: one scanner, one vendor model, one patch to eyeball. OpenFix takes findings from any scanner, lets you pick the model, proves every fix before you see it, and only pays for tokens where a model is actually needed.</p>
+          <div class="diff" id="diff" role="table" aria-label="Typical built-in autofix compared with OpenFix">
+            <div class="diff-row diff-head" role="row"><span role="columnheader"></span><span role="columnheader">Typical built-in autofix</span><span role="columnheader" class="diff-of">OpenFix</span></div>
+            <div class="diff-row" role="row"><span role="rowheader">Findings it fixes</span><span role="cell">Usually its own scanner’s</span><span role="cell">Any scanner: Snyk, Semgrep, CodeQL, Trivy, Dependabot or any SARIF</span></div>
+            <div class="diff-row" role="row"><span role="rowheader">Model</span><span role="cell">The vendor’s choice</span><span role="cell">Any model, or a local one so code never leaves</span></div>
+            <div class="diff-row" role="row"><span role="rowheader">Before a fix reaches you</span><span role="cell">A patch that looks right</span><span role="cell">Rescan, tests, and a regression test that must fail on the old code</span></div>
+            <div class="diff-row" role="row"><span role="rowheader">Evidence</span><span role="cell">Trust the vendor</span><span role="cell">A signed receipt anyone can re-check</span></div>
+            <div class="diff-row" role="row"><span role="rowheader">What a fix costs</span><span role="cell">Bundled into the vendor’s pricing</span><span role="cell">Your provider’s token price, no markup. Tokens and dollars on every receipt</span></div>
+            <div class="diff-row" role="row"><span role="rowheader">Control</span><span role="cell">The vendor’s settings</span><span role="cell">Policy as code in the repo: rules, protected paths, budgets</span></div>
+            <div class="diff-row" role="row"><span role="rowheader">Where it runs</span><span role="cell">Usually the vendor’s cloud</span><span role="cell">In CI or on a laptop. Open source, MIT</span></div>
+          </div>
+
+          <div class="tok" id="tokens">
+            <div class="tok-copy">
+              <p class="kicker mono">Tokenomics</p>
+              <h3>Tokens only where they count.</h3>
+              <ul class="tok-list">
+                <li><b class="mono">$0</b><span>Findings a fresh scan can’t reproduce are dropped before any model is called.</span></li>
+                <li><b class="mono">$0</b><span>Vulnerable dependencies are bumped to the fixed version with no model at all.</span></li>
+                <li><b class="mono">$0</b><span>Policy decides what is skipped and what is never sent to a model.</span></li>
+                <li><b class="mono">$0</b><span>Checking a fix: the rescan and your tests decide. The model never grades its own work.</span></li>
+                <li><b class="mono cap">cap</b><span>Hard limits on tokens and dollars per fix and per run. Your key at your provider’s price, or a local model with no token bill.</span></li>
+              </ul>
+            </div>
+            <figure class="ledger" id="ledger" aria-label="Example run: 24 findings in, 13 verified fixes, $1.84 in model costs, $0.14 per verified fix">
+              <div class="term-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono dim">openfix run · example</span></div>
+              <div class="lg-body mono" aria-hidden="true">
+                <div class="lg-cells" id="lg-cells"></div>
+                <div class="lg-legend"><span class="k-drop">dropped</span><span class="k-skip">skipped</span><span class="k-det">no model</span><span class="k-mod">model</span><span class="k-ok">verified</span><span class="k-bad">rejected</span></div>
+                <div class="lg-rows">
+                  <div class="lg-row lg-h"><span>stage</span><span>count</span><span>tokens</span><span>cost</span></div>
+                  <div class="lg-row" data-stage="in"><span>findings in</span><span data-v="24">24</span><span></span><span></span></div>
+                  <div class="lg-row" data-stage="drop"><span>not reproduced on rescan</span><span data-v="-7">−7</span><span>0</span><span>$0.00</span></div>
+                  <div class="lg-row" data-stage="skip"><span>skipped by policy</span><span data-v="-3">−3</span><span>0</span><span>$0.00</span></div>
+                  <div class="lg-row" data-stage="det"><span>dependency bumps, no model</span><span data-v="6">6</span><span>0</span><span>$0.00</span></div>
+                  <div class="lg-row" data-stage="mod"><span>sent to a model</span><span data-v="8">8</span><span class="lg-tok" data-tok="212480">212,480</span><span class="lg-usd" data-usd="1.84">$1.84</span></div>
+                  <div class="lg-row lg-total" data-stage="ok"><span>verified fixes</span><span class="lime">13</span><span></span><span>$0.14<em>/fix</em></span></div>
+                </div>
+                <div class="lg-budget"><span>budget</span><span class="lg-bar"><i></i></span><span><b class="lg-usd2">$1.84</b> of $25.00</span></div>
+              </div>
+              <figcaption class="small dim">An illustrative run. Real runs record the same numbers in the run report and on every receipt.</figcaption>
+            </figure>
+          </div>
         </div>
       </section>
 
@@ -526,25 +596,8 @@ budgets: { max_turns: 40, max_usd_per_fix: 3.0, max_usd_per_run: 25.0 }</code></
         </div>
       </section>
 
-      <!-- TERMINAL -->
-      <section class="sec sec-alt" id="cli" aria-labelledby="cli-title">
-        <div class="wrap">
-          <p class="kicker mono">One command</p>
-          <h2 id="cli-title">Two scanners in. Two verified fixes out.</h2>
-          <div class="term" id="term">
-            <div class="term-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono dim">openfix-demo</span><button class="term-replay mono" id="term-replay" type="button">↻ replay</button></div>
-            <pre class="term-body mono" id="term-body" aria-label="Terminal recording"></pre>
-          </div>
-          <p class="small dim center">
-            Replayed from the demo in the repo: Snyk Code, Semgrep and the tests are real, the model's tool calls are
-            recorded. The draft PR it opened is live at
-            <a href="https://github.com/markusweldon/openfix-demo/pull/2">markusweldon/openfix-demo#2</a>.
-          </p>
-        </div>
-      </section>
-
       <!-- RECEIPTS -->
-      <section class="sec" id="receipts" aria-labelledby="rc-title">
+      <section class="sec sec-alt" id="receipts" aria-labelledby="rc-title">
         <div class="wrap rc-grid">
           <div class="att" id="att">
             <span class="att-scan" aria-hidden="true"></span>
@@ -616,7 +669,7 @@ budgets: { max_turns: 40, max_usd_per_fix: 3.0, max_usd_per_run: 25.0 }</code></
       </section>
 
       <!-- CI -->
-      <section class="sec sec-alt" id="ci" aria-labelledby="ci-title">
+      <section class="sec" id="ci" aria-labelledby="ci-title">
         <div class="wrap">
           <p class="kicker mono">GitHub Action</p>
           <h2 id="ci-title">Put it on a schedule. Review PRs on Monday.</h2>
@@ -657,7 +710,7 @@ jobs:
       </section>
 
       <!-- CVERDICT -->
-      <section class="sec" id="cverdict" aria-labelledby="cv-title">
+      <section class="sec sec-alt" id="cverdict" aria-labelledby="cv-title">
         <div class="wrap">
           <div class="cv">
             <div>
@@ -683,15 +736,12 @@ jobs:
       <!-- FINAL CTA -->
       <section class="final" aria-labelledby="final-title">
         <div class="wrap center">
-          <h2 id="final-title">Try it in a minute, without an API key.</h2>
-          <pre class="mini-cmd mono left"><code>git clone https://github.com/markusweldon/openfix &amp;&amp; cd openfix
-pip install -e . semgrep
-cd examples/vulnerable-app
-openfix fix findings/semgrep.sarif --only path-traversal-path-join-var \
-  --model scripted:demo/path-traversal.script.yaml --sandbox local</code></pre>
+          <h2 id="final-title">Clear the backlog. <span class="lime">Keep the proof.</span></h2>
+          <p class="narrow center">Install it, point it at the reports you already have, and review fixes that arrive with their evidence.</p>
+          <div class="install-cmd final-cmd"><span class="prompt">$</span> <code>pip install "openfix-cli[all]"</code><button class="copy" data-copy='pip install "openfix-cli[all]"' aria-label="Copy command">Copy</button></div>
           <div class="cta center">
             <a class="btn btn-lime" href="https://github.com/markusweldon/openfix#quick-start">Quick start</a>
-            <a class="btn btn-ghost" href="https://pypi.org/project/openfix-cli/">PyPI</a>
+            <a class="btn btn-ghost" href="https://github.com/markusweldon/openfix">Star on GitHub</a>
           </div>
           <div class="follow">
             <p class="follow-t"><b>Follow along.</b> New releases and OpenFix Bench results land on GitHub first.</p>

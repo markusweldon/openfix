@@ -1006,6 +1006,27 @@ function countUp(box: Element, els: (readonly [HTMLElement, number, (n: number) 
   }, 0.4);
 }
 
+/** Digits scramble, then lock in from left to right, like a readout settling. */
+function decode(box: Element, els: (readonly [HTMLElement, string])[]) {
+  if (reduced) return els.forEach(([el, t]) => (el.textContent = t));
+  els.forEach(([el, t]) => (el.textContent = t.replace(/\d/g, "0")));
+  onView(box, () => {
+    box.classList.add("in");
+    const t0 = performance.now();
+    const D = 1300;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / D);
+      for (const [el, t] of els) {
+        const lock = Math.floor(p * (t.length + 1));
+        el.textContent = [...t].map((ch, i) => (i < lock || !/\d/.test(ch) ? ch : String((Math.random() * 10) | 0))).join("");
+        el.classList.toggle("decoding", p < 1);
+      }
+      if (p < 1) setTimeout(() => requestAnimationFrame(step), 40);
+    };
+    requestAnimationFrame(step);
+  }, 0.4);
+}
+
 /* ---------------- the problem: live numbers and a month-by-month chart of the CVE flood ---------------- */
 async function initProblem() {
   const live = $("#prob-live");
@@ -1047,6 +1068,16 @@ async function initProblem() {
   const tip = $("#pc-tip")!;
   const tbody = $("#pc-table tbody")!;
   const max = Math.max(...full.map((m) => m.published));
+  const gstep = [1000, 2000, 2500, 5000, 10000, 20000, 50000].find((g) => max / g <= 4) ?? 100000;
+  const grid = $("#pc-grid")!;
+  for (let g = gstep; g < max; g += gstep) {
+    const l = document.createElement("span");
+    l.style.setProperty("--y", `${(g / max) * 100}%`);
+    l.dataset.l = g >= 1000 ? `${g / 1000}k` : String(g);
+    grid.append(l);
+  }
+  const plot = bars.parentElement!;
+  plot.style.setProperty("--sweep", `${full.length * 55 + 550}ms`);
   bars.setAttribute("role", "img");
   bars.setAttribute("aria-label", `CVEs published per month, ${monthName(full[0].month, { month: "short", year: "numeric" })} to ${monthName(last.month, { month: "short", year: "numeric" })}: from ${fmt.format(full[0].published)} to ${fmt.format(last.published)}.`);
   full.forEach((m, i) => {
@@ -1093,14 +1124,43 @@ async function initProblem() {
   bars.addEventListener("click", (e) => showTip((e.target as HTMLElement).closest(".pc-bar")));
 
   live.hidden = false;
-  countUp(live, [
-    [$('[data-k="ytd"]', live)!, ytd, (n) => fmt.format(n)],
-    [$('[data-k="perday"]', live)!, perDay, (n) => fmt.format(n)],
-    [$('[data-k="kev"]', live)!, kev, (n) => fmt.format(n)],
-    [$('[data-k="ai"]', live)!, last.ai, (n) => fmt.format(n)],
+  decode($(".prob-stats", live)!, [
+    [$('[data-k="ytd"]', live)!, fmt.format(ytd)],
+    [$('[data-k="perday"]', live)!, fmt.format(perDay)],
+    [$('[data-k="kev"]', live)!, fmt.format(kev)],
+    [$('[data-k="ai"]', live)!, fmt.format(last.ai)],
   ]);
   if (reduced) bars.classList.add("in");
-  else onView(bars, () => bars.classList.add("in"), 0.3);
+  else
+    onView(bars, () => {
+      bars.classList.add("in");
+      plot.classList.add("in");
+    }, 0.3);
+
+  // A new CVE every N seconds at the 30-day rate, and a running estimate since the page opened.
+  const pulse = $("#prob-pulse");
+  if (pulse && perDay > 0) {
+    const every = 86400 / perDay;
+    const m = Math.floor(every / 60);
+    const sec = Math.round(every % 60);
+    $('[data-k="every"]', pulse)!.textContent = m ? `${m}m${sec ? ` ${sec}s` : ""}` : `${sec}s`;
+    const bar = $(".pp-bar", pulse)!;
+    const since = $('[data-k="since"]', pulse)!;
+    const t0 = performance.now();
+    let shown = 0;
+    pulse.hidden = false;
+    setInterval(() => {
+      const t = (performance.now() - t0) / 1000;
+      bar.style.setProperty("--p", String((t % every) / every));
+      const n = Math.floor(t / every);
+      if (n !== shown) {
+        shown = n;
+        since.textContent = fmt.format(n);
+        since.classList.add("bump");
+        setTimeout(() => since.classList.toggle("bump", false), 1500);
+      }
+    }, reduced ? 5000 : 250);
+  }
   src.hidden = false;
   src.innerHTML = "";
   src.append(
@@ -1110,6 +1170,106 @@ async function initProblem() {
   );
 }
 initProblem();
+
+/* ---------------- why OpenFix: the comparison runs like a test suite ---------------- */
+function initDiff() {
+  const box = $("#diff");
+  if (!box || reduced) return;
+  const rows = $$(".diff-row:not(.diff-head)", box);
+  box.classList.add("armed");
+  onView(box, async () => {
+    for (const r of rows) {
+      r.classList.add("run");
+      await sleep(420);
+      r.classList.replace("run", "done");
+      await sleep(110);
+    }
+  }, 0.25);
+}
+initDiff();
+
+/* ---------------- tokenomics: an example run, stage by stage ---------------- */
+function initLedger() {
+  const fig = $("#ledger");
+  const cellBox = $("#lg-cells");
+  if (!fig || !cellBox) return;
+  const N = 24;
+  // Where each finding ends up: 7 dropped, 3 skipped, 6 bumped with no model, 8 sent to a model (7 pass, 1 rejected).
+  const plan = ["mod", "drop", "det", "mod", "skip", "drop", "mod", "det", "drop", "mod", "det", "skip", "drop", "mod", "det", "drop", "mod", "det", "skip", "mod", "drop", "det", "drop", "mod"];
+  const badAt = 16;
+  const cells = Array.from({ length: N }, () => document.createElement("i"));
+  cellBox.append(...cells);
+  const rows = $$(".lg-row:not(.lg-h)", fig);
+  const tok = $(".lg-tok", fig)!;
+  const usd = $(".lg-usd", fig)!;
+  const usd2 = $(".lg-usd2", fig)!;
+  const bar = $(".lg-bar", fig)!;
+  const setRow = (r: HTMLElement, on: boolean, now: boolean) => {
+    r.classList.toggle("on", on);
+    r.classList.toggle("now", now);
+  };
+  if (reduced) {
+    rows.forEach((r) => setRow(r, true, false));
+    cells.forEach((c, i) => (c.className = plan[i] === "drop" || plan[i] === "skip" ? plan[i] : i === badAt ? "bad" : "ok"));
+    return;
+  }
+  fig.classList.add("armed");
+  const vis = visibility(fig);
+  const show = (k: string) => rows.forEach((r) => setRow(r, r.classList.contains("on") || r.dataset.stage === k, r.dataset.stage === k));
+  const mark = async (k: string, gap: number) => {
+    for (let i = 0; i < N; i++)
+      if (plan[i] === k) {
+        cells[i].className = k;
+        await sleep(gap);
+      }
+  };
+  const money = (p: number) => {
+    tok.textContent = fmt.format(Math.round(212480 * p));
+    const d = `$${(1.84 * p).toFixed(2)}`;
+    usd.textContent = d;
+    usd2.textContent = d;
+    bar.style.setProperty("--p", String((1.84 * p) / 25));
+  };
+  (async () => {
+    for (;;) {
+      await whenShown(vis);
+      rows.forEach((r) => setRow(r, false, false));
+      cells.forEach((c) => (c.className = ""));
+      money(0);
+      await sleep(500);
+      show("in");
+      await sleep(700);
+      show("drop");
+      await mark("drop", 70);
+      await sleep(500);
+      show("skip");
+      await mark("skip", 90);
+      await sleep(500);
+      show("det");
+      await mark("det", 70);
+      await sleep(500);
+      show("mod");
+      await mark("mod", 60);
+      cells.forEach((c, i) => plan[i] === "mod" && c.classList.add("think"));
+      const t0 = performance.now();
+      for (let p = 0; p < 1; ) {
+        p = Math.min(1, (performance.now() - t0) / 2200);
+        money(1 - Math.pow(1 - p, 2));
+        await sleep(40);
+      }
+      // Verification checks bumps and model fixes the same way.
+      show("ok");
+      for (let i = 0; i < N; i++)
+        if (plan[i] === "det" || plan[i] === "mod") {
+          cells[i].className = i === badAt ? "bad" : "ok";
+          await sleep(80);
+        }
+      rows.forEach((r) => setRow(r, true, false));
+      await sleep(6000);
+    }
+  })();
+}
+initLedger();
 
 /* ---------------- CVErdict section ---------------- */
 async function initCverdict() {
