@@ -1531,130 +1531,217 @@ async function initCverdict() {
 }
 initCverdict();
 
-/* ---------------- hero mark: the logo is the machine, findings in and verified fixes out ---------------- */
-function initHud() {
-  const hud = $("#hud");
-  const box = $(".mc", hud ?? undefined);
-  if (!hud || !box) return;
-  const ring = $<SVGPathElement>(".bm-ring", hud)!;
-  const steps = $$(".hud-steps span", hud);
-  type F = { tool: string; sev: string; what: string; where: string; by: string; pr: number };
-  const FINDINGS: F[] = [
-    { tool: "Snyk", sev: "high", what: "SQL injection", where: "api/users.js:42", by: "Claude", pr: 128 },
-    { tool: "Semgrep", sev: "high", what: "path traversal", where: "src/files.js:11", by: "GPT", pr: 129 },
-    { tool: "Trivy", sev: "critical", what: "lodash 4.17.20", where: "package.json", by: "no model", pr: 130 },
-    { tool: "CodeQL", sev: "medium", what: "reflected XSS", where: "web/render.ts:88", by: "Gemini", pr: 131 },
-    { tool: "Gitleaks", sev: "high", what: "hard-coded secret", where: "config/prod.yml:3", by: "Ollama", pr: 132 },
-  ];
-  const span = (cls: string, text: string) => {
-    const e = document.createElement(cls === "b" ? "b" : "span");
-    if (cls !== "b") e.className = cls;
-    e.textContent = text;
-    return e;
-  };
-  const chipIn = (f: F) => {
-    const el = document.createElement("div");
-    el.className = "mc-chip mono";
-    el.append(span("b", f.tool), span(f.sev === "medium" ? "sev medium" : "sev", f.sev), span("what", f.what), span("where", f.where));
-    return el;
-  };
-  const chipOut = (f: F) => {
-    const el = document.createElement("div");
-    el.className = "mc-chip out mono";
-    el.append(span("ok", "✔"), span("b", f.what), span(f.by === "no model" ? "by det" : "by", f.by), span("where", `draft PR #${f.pr}`));
-    return el;
-  };
-  const place = (el: HTMLElement, y: number, s = 1, o = 1) => {
-    el.style.transform = `translate(-50%, ${y}px) scale(${s})`;
-    el.style.opacity = String(o);
-  };
-  const enter = (el: HTMLElement, fromY: number, y: number, o = 1) => {
-    el.style.transition = "none";
-    place(el, fromY, 0.96, 0);
-    box.append(el);
-    void el.offsetWidth;
-    el.style.transition = "";
-    place(el, y, 1, o);
-  };
-  const setRing = (v: number) => (ring.style.strokeDashoffset = String(v));
-  const IN_A = 68;
-  const IN_B = 16;
-  const OUT = [404, 450, 496];
+/* ---------------- hero mark: the backlog swarm assembles into the OpenFix mark ---------------- */
+function initMark() {
+  const host = $("#mark");
+  const cv = $<HTMLCanvasElement>("#mark-cv");
+  const ctx = cv?.getContext("2d");
+  if (!host || !cv || !ctx) return;
+  const W = 420; // CSS px, square
+  const S = 260; // the mark's size
+  const O = (W - S) / 2;
+  const C = W / 2;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = W * dpr;
+  cv.height = W * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  let k = 0;
-  const next = () => FINDINGS[k++ % FINDINGS.length];
-  let a = { f: next(), el: null as unknown as HTMLElement };
-  let b = { f: next(), el: null as unknown as HTMLElement };
-  a.el = chipIn(a.f);
-  b.el = chipIn(b.f);
-  const outs: HTMLElement[] = [];
-
-  if (reduced) {
-    enter(a.el, IN_A, IN_A);
-    enter(b.el, IN_B, IN_B, 0.5);
-    [FINDINGS[4], FINDINGS[3]].forEach((f, i) => {
-      const o = chipOut(f);
-      enter(o, OUT[i], OUT[i], i ? 0.6 : 1);
+  type RGB = [number, number, number];
+  const RED: RGB = [255, 123, 114];
+  const AMBER: RGB = [255, 190, 92];
+  const BLUE: RGB = [125, 178, 255];
+  const VIOLET: RGB = [191, 162, 255];
+  const LIME: RGB = [198, 244, 50];
+  const WHITE: RGB = [245, 255, 220];
+  type P = { tx: number; ty: number; edge: boolean; a: number; r: number; w: number; base: RGB; d: number; ox: number; oy: number };
+  const pts: P[] = [];
+  const mk = (tx: number, ty: number, edge: boolean) => {
+    const roll = Math.random();
+    pts.push({
+      tx,
+      ty,
+      edge,
+      a: Math.random() * Math.PI * 2,
+      r: 34 + Math.pow(Math.random(), 0.55) * 176,
+      w: (0.18 + Math.random() * 0.55) * (Math.random() < 0.3 ? -1 : 1),
+      base: roll < 0.45 ? RED : roll < 0.8 ? AMBER : BLUE,
+      d: ((ty - O) / S) * 0.5 + Math.random() * 0.15,
+      ox: 0,
+      oy: 0,
     });
-    setRing(0);
-    steps.forEach((s) => (s.className = "s-ok"));
-    hud.classList.add("done");
-    return;
+  };
+
+  // Targets: the logo's ring and check, rasterised and sampled into points.
+  const oc = document.createElement("canvas");
+  oc.width = S;
+  oc.height = S;
+  const o = oc.getContext("2d")!;
+  const k = S / 64;
+  o.setTransform(k, 0, 0, k, 0, 0);
+  o.lineCap = "round";
+  o.lineJoin = "round";
+  o.lineWidth = 6.5;
+  o.strokeStyle = "#fff";
+  o.stroke(new Path2D("M45.77 30.4 A15 15 0 1 1 31 18"));
+  o.stroke(new Path2D("M23.5 33.5 L30 40 L48.5 17"));
+  const px = o.getImageData(0, 0, S, S).data;
+  const STEP = 4;
+  for (let y = STEP / 2; y < S; y += STEP)
+    for (let x = STEP / 2; x < S; x += STEP)
+      if (px[(Math.floor(y) * S + Math.floor(x)) * 4 + 3] > 140) mk(O + x + (Math.random() - 0.5), O + y + (Math.random() - 0.5), false);
+  // ...and the tile's rounded outline.
+  const R = 17.28 * k;
+  const straight = S - 2 * R;
+  const arc = (Math.PI * R) / 2;
+  const L = 4 * straight + 4 * arc;
+  const corner = (cx: number, cy: number, from: number, s: number): [number, number] => {
+    const t = from + (s / arc) * (Math.PI / 2);
+    return [cx + Math.cos(t) * R, cy + Math.sin(t) * R];
+  };
+  for (let s = 0; s < L; s += 6) {
+    let q = s;
+    let p: [number, number];
+    if (q < straight) p = [O + R + q, O];
+    else if ((q -= straight) < arc) p = corner(O + S - R, O + R, -Math.PI / 2, q);
+    else if ((q -= arc) < straight) p = [O + S, O + R + q];
+    else if ((q -= straight) < arc) p = corner(O + S - R, O + S - R, 0, q);
+    else if ((q -= arc) < straight) p = [O + S - R - q, O + S];
+    else if ((q -= straight) < arc) p = corner(O + R, O + S - R, Math.PI / 2, q);
+    else if ((q -= arc) < straight) p = [O, O + S - R - q];
+    else p = corner(O + R, O + R, Math.PI, q - straight);
+    mk(p[0], p[1], true);
   }
 
-  enter(a.el, IN_A - 30, IN_A);
-  enter(b.el, IN_B - 30, IN_B, 0.5);
-  const vis = visibility(hud);
-  (async () => {
-    await sleep(900);
-    for (;;) {
-      await whenShown(vis);
-      // The next finding slides down the wire into the tile.
-      const cur = a;
-      place(cur.el, 150, 0.6, 0);
-      a = b;
-      place(a.el, IN_A, 1, 1);
-      b = { f: next(), el: chipIn(FINDINGS[(k - 1) % FINDINGS.length]) };
-      enter(b.el, IN_B - 30, IN_B, 0.5);
-      await sleep(450);
-      cur.el.remove();
+  // Timeline, in ms: swarm, converge (model at work), verification sweep, hold, release.
+  const T = { swarm: 2400, conv: 1900, sweep: 1300, hold: 2600, rel: 1100 };
+  const T1 = T.swarm;
+  const T2 = T1 + T.conv;
+  const T3 = T2 + T.sweep;
+  const T4 = T3 + T.hold;
+  const CYCLE = T4 + T.rel;
+  const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const ease = (v: number) => (v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2);
+  const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-      // A model writes the fix.
-      hud.classList.add("fixing");
-      steps[0].className = "s-fix";
-      await sleep(900);
-      hud.classList.remove("fixing");
-      steps[0].className = "s-ok";
+  let phase = -1;
+  const setPhase = (n: number) => {
+    if (n === phase) return;
+    phase = n;
+    host.classList.remove("p0", "p1", "p2", "p3");
+    host.classList.add(`p${n}`);
+  };
 
-      // Three checks, one stroke of the ring each.
-      for (let i = 1; i < steps.length; i++) {
-        steps[i].className = "s-run";
-        await sleep(200);
-        setRing(100 - (i * 100) / (steps.length - 1));
-        await sleep(480);
-        steps[i].className = "s-ok";
+  let mx = -999;
+  let my = -999;
+  const hero = host.closest(".hero") ?? document.body;
+  hero.addEventListener("pointermove", (e) => {
+    const r = cv.getBoundingClientRect();
+    const sc = W / r.width;
+    mx = ((e as PointerEvent).clientX - r.left) * sc;
+    my = ((e as PointerEvent).clientY - r.top) * sc;
+  });
+  hero.addEventListener("pointerleave", () => (mx = my = -999));
+
+  const draw = (t: number, now: number) => {
+    // Fade the last frame instead of clearing it, so moving particles leave short trails.
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.fillRect(0, 0, W, W);
+    ctx.globalCompositeOperation = "source-over";
+    const sweepY = O + S * clamp((t - T2) / T.sweep) * 1.08 - 10;
+    for (const p of pts) {
+      // Where the particle would be in the swarm right now.
+      const ang = p.a + (p.w * now) / 1000;
+      const rr = p.r * (1 + 0.07 * Math.sin(now / 900 + p.a * 3));
+      const sx = C + Math.cos(ang) * rr;
+      const sy = C + Math.sin(ang) * rr * 0.9;
+      // How far it has formed into the mark.
+      let e = 0;
+      let col: RGB = p.base;
+      if (t < T1) e = 0;
+      else if (t < T2) {
+        e = ease(clamp(((t - T1) / T.conv - p.d) / 0.35));
+        col = mix(p.base, VIOLET, clamp(e * 1.6));
+      } else if (t < T4) {
+        e = 1;
+        const passed = p.ty < sweepY;
+        col = t < T3 && !passed ? VIOLET : LIME;
+        if (t < T3 && passed && sweepY - p.ty < 12) col = WHITE;
+      } else {
+        const u = clamp((t - T4) / T.rel);
+        e = 1 - ease(u);
+        col = mix(LIME, p.base, clamp(u * 1.4));
       }
-      hud.classList.add("done");
-      await sleep(250);
-
-      // A verified fix drops out of the bottom.
-      const o = chipOut(cur.f);
-      enter(o, 330, OUT[0]);
-      outs.unshift(o);
-      outs.forEach((el, i) => i > 0 && place(el, OUT[i] ?? OUT[OUT.length - 1] + 30, 1, i === 1 ? 0.6 : i === 2 ? 0.25 : 0));
-      if (outs.length > 3) {
-        const gone = outs.pop()!;
-        setTimeout(() => gone.remove(), 700);
+      const shimmer = e === 1 ? Math.sin(now / 260 + p.a * 9) * 0.35 : 0;
+      let x = sx + (p.tx - sx) * e + shimmer;
+      let y = sy + (p.ty - sy) * e;
+      // The pointer pushes particles aside.
+      const dx = x - mx;
+      const dy = y - my;
+      const dd = dx * dx + dy * dy;
+      if (dd < 4900 && dd > 0.01) {
+        const dist = Math.sqrt(dd);
+        const f = (1 - dist / 70) * 16;
+        p.ox += ((dx / dist) * f - p.ox) * 0.18;
+        p.oy += ((dy / dist) * f - p.oy) * 0.18;
+      } else {
+        p.ox *= 0.9;
+        p.oy *= 0.9;
       }
-      await sleep(1500);
-
-      // Reset for the next finding.
-      hud.classList.remove("done");
-      steps.forEach((s) => (s.className = ""));
-      await sleep(200);
-      setRing(100);
-      await sleep(550);
+      x += p.ox;
+      y += p.oy;
+      const formed = e > 0.92;
+      const size = p.edge ? (formed ? 1.3 : 1.4) : formed ? 2.3 : 1.6;
+      const alpha = p.edge ? (formed ? 0.5 : 0.55) : formed ? 0.95 : 0.75;
+      ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${alpha})`;
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
     }
-  })();
+    // Sweep line while verifying, then one ripple off the tile.
+    if (t >= T2 && t < T3) {
+      const g = ctx.createLinearGradient(O - 20, 0, O + S + 20, 0);
+      g.addColorStop(0, "rgba(125,178,255,0)");
+      g.addColorStop(0.5, "rgba(125,178,255,0.55)");
+      g.addColorStop(1, "rgba(125,178,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(O - 20, sweepY - 1, S + 40, 2);
+    }
+    if (t >= T3 && t < T3 + 1200) {
+      const u = (t - T3) / 1200;
+      const sc = 1 + u * 0.3;
+      const half = (S * sc) / 2;
+      const rr = R * sc;
+      ctx.strokeStyle = `rgba(198,244,50,${0.5 * (1 - u)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(C - half + rr, C - half);
+      ctx.arcTo(C + half, C - half, C + half, C + half, rr);
+      ctx.arcTo(C + half, C + half, C - half, C + half, rr);
+      ctx.arcTo(C - half, C + half, C - half, C - half, rr);
+      ctx.arcTo(C - half, C - half, C + half, C - half, rr);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
+    setPhase(t < T1 || t >= T4 ? 0 : t < T2 ? 1 : t < T3 ? 2 : 3);
+  };
+
+  if (reduced) {
+    for (let n = 0; n < 12; n++) draw(T3 + 1300, 0);
+    return;
+  }
+  let visible = false;
+  new IntersectionObserver((es) => es.forEach((en) => (visible = en.isIntersecting))).observe(host);
+  let t = 0;
+  let last = performance.now();
+  const frame = (now: number) => {
+    const dt = Math.min(64, now - last);
+    last = now;
+    if (visible && !document.hidden) {
+      t = (t + dt) % CYCLE;
+      draw(t, now);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
-initHud();
+initMark();

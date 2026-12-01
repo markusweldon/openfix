@@ -110,32 +110,16 @@
             </div>
           </div>
 
-          <div class="hero-mark hud" id="hud" aria-hidden="true">
-            <div class="mc">
-              <svg class="mc-wires" viewBox="0 0 380 530">
-                <path class="mc-wire" d="M190 110V172" /><path class="mc-wire" d="M190 366V398" />
-                <path class="mc-pulse mc-pin" d="M190 110V172" /><path class="mc-pulse mc-pout" d="M190 366V398" />
-              </svg>
-              <span class="mc-label mono" style="top: 133px">findings in</span>
-              <span class="mc-label mono" style="top: 374px">verified out</span>
-              <span class="hud-glow"></span>
-              <div class="hud-float">
-                <span class="hud-halo"></span>
-                <span class="hud-ripple"></span>
-                <svg viewBox="0 0 64 64" class="big-mark">
-                  <defs>
-                    <radialGradient id="tileGlow" cx="50%" cy="40%" r="70%">
-                      <stop offset="0" stop-color="#d9fb6e" />
-                      <stop offset="1" stop-color="#C6F432" />
-                    </radialGradient>
-                  </defs>
-                  <rect class="bm-tile" width="64" height="64" rx="17.28" fill="url(#tileGlow)" />
-                  <path class="bm-ring" pathLength="100" d="M45.77 30.4 A15 15 0 1 1 31 18" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" />
-                  <path class="bm-check" pathLength="100" d="M23.5 33.5 L30 40 L48.5 17" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </div>
-              <p class="hud-steps mono"><span>fix</span><span>rescan</span><span>tests</span><span>regression</span></p>
-            </div>
+          <div class="hero-mark mark p0" id="mark" aria-hidden="true">
+            <span class="mark-glow"></span>
+            <span class="mark-tile"></span>
+            <canvas class="mark-cv" id="mark-cv" width="420" height="420"></canvas>
+            <p class="mark-status mono">
+              <span class="ms0"><i></i>findings in</span>
+              <span class="ms1"><i></i>writing the fix · any model</span>
+              <span class="ms2"><i></i>proving it · rescan · tests · regression</span>
+              <span class="ms3"><i></i>verified · receipt signed</span>
+            </p>
           </div>
         </div>
 
