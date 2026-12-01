@@ -183,15 +183,15 @@ function initByo() {
   // Realistic pairings: a different kind of bug from each scanner, fixed by a different model.
   const FIXES: Fix[] = [
     { scanner: "snyk", model: "claude", tool: "Snyk Code", what: "Command injection", where: "src/exec.js:9",
-      before: 'exec("ping -c 1 " + host);', after: ['execFile("ping", ["-c", "1", host]);'], by: "patch by Claude" },
+      before: 'exec("ping -c 1 " + host);', after: ['execFile("ping", ["-c", "1", host]);'], by: "fixing with Claude" },
     { scanner: "semgrep", model: "openai", tool: "Semgrep", what: "Path traversal", where: "src/files.js:11",
-      before: "target = path.join(base, userPath);", after: ["target = path.resolve(base, userPath);", "if (!target.startsWith(base)) throw …"], by: "patch by GPT-5" },
+      before: "target = path.join(base, userPath);", after: ["target = path.resolve(base, userPath);", "if (!target.startsWith(base)) throw …"], by: "fixing with GPT-5" },
     { scanner: "github", model: "gemini", tool: "CodeQL", what: "SQL injection", where: "src/db/query.js:5",
-      before: 'db.query("… WHERE id = " + id);', after: ['db.query("… WHERE id = ?", [id]);'], by: "patch by Gemini" },
+      before: 'db.query("… WHERE id = " + id);', after: ['db.query("… WHERE id = ?", [id]);'], by: "fixing with Gemini" },
     { scanner: "trivy", model: "ollama", tool: "Trivy", what: "Container runs as root", where: "Dockerfile:12",
-      before: "USER root", after: ["USER node"], by: "patch by a local model · code never leaves" },
+      before: "USER root", after: ["USER node"], by: "fixing with a local model · code never leaves" },
     { scanner: "sarif", model: "compat", tool: "Bandit SARIF", what: "Unsafe YAML load", where: "app/config.py:14",
-      before: "cfg = yaml.load(raw)", after: ["cfg = yaml.safe_load(raw)"], by: "patch by DeepSeek · OpenAI-compatible API" },
+      before: "cfg = yaml.load(raw)", after: ["cfg = yaml.safe_load(raw)"], by: "fixing with DeepSeek · OpenAI-compatible API" },
   ];
 
   const clear = () => {
