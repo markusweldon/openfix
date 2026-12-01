@@ -1538,28 +1538,28 @@ function initHud() {
   const arcs = $$(".hud-arc", hud);
   const tags = $$(".hud-tag", hud);
   const read = $("#hud-read")!;
-  const box = $(".hud-3d", hud)!;
   const setRead = (html: string) => (read.innerHTML = html);
   const done = () => {
     arcs.forEach((a) => a.classList.add("on"));
     tags.forEach((t) => (t.className = "hud-tag mono ok"));
     hud.classList.add("done");
-    setRead("verified <b>3/3</b> · receipt <b>sha256:36cd2f68…</b>");
+    setRead("verified <b>3/3</b> · receipt signed");
   };
   if (reduced) return done();
 
-  // A gentle 3D tilt toward the pointer.
+  // The tile drifts a few pixels toward the pointer.
   const hero = hud.closest(".hero") ?? document.body;
+  const tile = $(".hud-tile", hud)!;
   hero.addEventListener("pointermove", (e) => {
     const r = hud.getBoundingClientRect();
     const dx = ((e as PointerEvent).clientX - (r.left + r.width / 2)) / innerWidth;
     const dy = ((e as PointerEvent).clientY - (r.top + r.height / 2)) / innerHeight;
-    box.style.setProperty("--ry", `${(dx * 18).toFixed(2)}deg`);
-    box.style.setProperty("--rx", `${(-dy * 14).toFixed(2)}deg`);
+    tile.style.setProperty("--tx", `${(dx * 10).toFixed(1)}px`);
+    tile.style.setProperty("--ty", `${(dy * 10).toFixed(1)}px`);
   });
   hero.addEventListener("pointerleave", () => {
-    box.style.setProperty("--ry", "0deg");
-    box.style.setProperty("--rx", "0deg");
+    tile.style.setProperty("--tx", "0px");
+    tile.style.setProperty("--ty", "0px");
   });
 
   const vis = visibility(hud);
@@ -1576,7 +1576,7 @@ function initHud() {
       hud.classList.remove("reset");
       for (let i = 0; i < arcs.length; i++) {
         tags[i].classList.add("run");
-        setRead(`verify <b>${i}/3</b> · ${tags[i].textContent}…`);
+        setRead(`verify <b>${i}/3</b> · ${tags[i].textContent}`);
         arcs[i].classList.add("on");
         await sleep(850);
         tags[i].classList.replace("run", "ok");
