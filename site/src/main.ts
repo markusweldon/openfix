@@ -1171,23 +1171,6 @@ async function initProblem() {
 }
 initProblem();
 
-/* ---------------- why OpenFix: the comparison runs like a test suite ---------------- */
-function initDiff() {
-  const box = $("#diff");
-  if (!box || reduced) return;
-  const rows = $$(".diff-row:not(.diff-head)", box);
-  box.classList.add("armed");
-  onView(box, async () => {
-    for (const r of rows) {
-      r.classList.add("run");
-      await sleep(420);
-      r.classList.replace("run", "done");
-      await sleep(110);
-    }
-  }, 0.25);
-}
-initDiff();
-
 /* ---------------- tokenomics: an example run, stage by stage ---------------- */
 function initLedger() {
   const fig = $("#ledger");
@@ -1270,6 +1253,261 @@ function initLedger() {
   })();
 }
 initLedger();
+
+/* ---------------- the problem: a backlog that outruns fixing by hand, until OpenFix runs ---------------- */
+function initBacklog() {
+  const root = $("#bk");
+  const grid = $("#bk-grid");
+  if (!root || !grid) return;
+  const sweep = $("#bk-sweep")!;
+  const mode = $("#bk-mode")!;
+  const openEl = $("#bk-open")!;
+  const fixedEl = $("#bk-fixed")!;
+  const log = $("#bk-log")!;
+  const cap = $("#bk-cap")!;
+  const line = $(".bk-line", root)!;
+  const area = $(".bk-area", root)!;
+  const N = 120;
+  const tiles = Array.from({ length: N }, () => document.createElement("i"));
+  grid.append(...tiles);
+  const cols = () => getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+
+  const FINDINGS: [string, string, string][] = [
+    ["Snyk", "SQL injection", "api/users.js:42"],
+    ["Semgrep", "path traversal", "src/files.js:11"],
+    ["Trivy", "vulnerable dependency", "lodash 4.17.20"],
+    ["CodeQL", "reflected XSS", "web/render.ts:88"],
+    ["Dependabot", "vulnerable dependency", "requests 2.25.0"],
+    ["Gitleaks", "hard-coded secret", "config/prod.yml:3"],
+    ["Snyk", "command injection", "src/exec.js:9"],
+    ["Semgrep", "insecure deserialization", "jobs/load.py:27"],
+    ["Trivy", "vulnerable base image", "Dockerfile:1"],
+    ["CodeQL", "SSRF", "svc/fetch.go:54"],
+    ["Checkov", "public S3 bucket", "infra/s3.tf:12"],
+    ["Bandit", "weak hash (MD5)", "auth/tokens.py:19"],
+  ];
+  const SEV = ["c", "h", "h", "m", "m"];
+  const sevName: Record<string, string> = { c: "critical", h: "high", m: "medium" };
+
+  let open = 0;
+  let fixed = 0;
+  let series: number[] = [];
+  const counts = () => {
+    openEl.textContent = fmt.format(open);
+    fixedEl.textContent = fmt.format(fixed);
+  };
+  const spark = () => {
+    const max = 108;
+    const n = 60;
+    const pts = series.slice(-n);
+    if (pts.length < 2) return;
+    const xy = pts.map((v, i) => `${((i / (n - 1)) * 200).toFixed(1)},${(62 - (v / max) * 58).toFixed(1)}`);
+    line.setAttribute("d", `M${xy.join("L")}`);
+    area.setAttribute("d", `M0,64L${xy.join("L")}L${(((pts.length - 1) / (n - 1)) * 200).toFixed(1)},64Z`);
+  };
+  const say = (cls: string, html: [string, string]) => {
+    const d = document.createElement("div");
+    d.className = cls;
+    const b = document.createElement("b");
+    b.textContent = html[0];
+    d.append(b, " " + html[1]);
+    log.append(d);
+    while (log.children.length > 9) log.firstElementChild!.remove();
+  };
+  const pick = <T,>(a: T[]) => a[(Math.random() * a.length) | 0];
+  const setState = (t: HTMLElement, cls: string) => {
+    t.className = cls;
+    void t.offsetWidth;
+  };
+
+  const finalState = () => {
+    tiles.forEach((t, i) => (t.className = i % 9 === 4 ? "rev" : i % 11 === 7 ? "drop" : i < 100 ? "ok" : ""));
+    open = 0;
+    fixed = 81;
+    series = [0, 30, 60, 90, 92, 40, 0];
+    counts();
+    spark();
+    root.classList.add("of");
+    mode.classList.add("of");
+    mode.textContent = "OpenFix";
+    cap.textContent = "OpenFix works through the pile: proven fixes as draft PRs, the rest flagged for review or dropped.";
+  };
+  if (reduced) return finalState();
+
+  const vis = visibility(root);
+  (async () => {
+    for (;;) {
+      await whenShown(vis);
+      // reset
+      tiles.forEach((t) => (t.className = ""));
+      log.textContent = "";
+      open = fixed = 0;
+      series = [0];
+      counts();
+      spark();
+      root.classList.remove("of");
+      mode.classList.remove("of");
+      mode.textContent = "by hand";
+      cap.textContent = "Scanners add findings faster than anyone can fix them by hand.";
+      await sleep(400);
+
+      // Phase 1: findings flood in, a few get fixed by hand.
+      const order = tiles.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 104);
+      let k = 0;
+      const t0 = performance.now();
+      let nextManual = 900;
+      while (k < order.length) {
+        const t = tiles[order[k++]];
+        const sev = pick(SEV);
+        setState(t, `${sev} in`);
+        open++;
+        if (k % 3 === 0) {
+          const f = pick(FINDINGS);
+          say("l-in", [`+ ${f[0]}`, `${sevName[sev]} · ${f[1]} · ${f[2]}`]);
+        }
+        if (performance.now() - t0 > nextManual) {
+          nextManual += 1100;
+          const done = tiles.find((x) => /^(c|h|m)( |$)/.test(x.className));
+          if (done) {
+            setState(done, "man");
+            open--;
+            fixed++;
+            const f = pick(FINDINGS);
+            say("l-man", ["✎ fixed by hand", `${f[1]} · ${f[2]}`]);
+          }
+        }
+        series.push(open);
+        counts();
+        spark();
+        await sleep(52);
+      }
+      cap.textContent = `${fmt.format(open)} open, ${fmt.format(fixed)} fixed. The pile keeps growing.`;
+      await sleep(1400);
+
+      // Phase 2: OpenFix sweeps the pile.
+      root.classList.add("of");
+      mode.classList.add("of");
+      mode.textContent = "OpenFix";
+      cap.textContent = "OpenFix works through the pile: rescan, tests and a regression test for every fix.";
+      await sleep(500);
+      const C = cols();
+      sweep.classList.add("on");
+      for (let c = 0; c < C; c++) {
+        sweep.style.left = `calc(${((c + 0.5) / C) * 100}% - 1px)`;
+        for (let r = c; r < N; r += C) {
+          const t = tiles[r];
+          if (!/^(c|h|m)( |$)/.test(t.className)) continue;
+          const roll = Math.random();
+          const out = roll < 0.8 ? "ok" : roll < 0.9 ? "rev" : "drop";
+          setState(t, out);
+          open--;
+          if (out === "ok") fixed++;
+          if (Math.random() < 0.45) {
+            const f = pick(FINDINGS);
+            if (out === "ok") say("l-ok", ["✔ verified", `${f[1]} · rescan · tests · regression → draft PR`]);
+            else if (out === "rev") say("l-rev", ["◐ proposed", `${f[1]} · needs review`]);
+            else say("l-drop", ["– dropped", `${f[1]} · not reproduced, 0 tokens`]);
+          }
+        }
+        series.push(open);
+        counts();
+        spark();
+        await sleep(110);
+      }
+      sweep.classList.remove("on");
+      cap.textContent = `${fmt.format(fixed)} fixed, each with a receipt. The rest flagged for review or dropped.`;
+      await sleep(5200);
+    }
+  })();
+}
+initBacklog();
+
+/* ---------------- why OpenFix: the same finding down two paths ---------------- */
+function initRace() {
+  const race = $("#race");
+  if (!race) return;
+  const laneA = $(".lane-a", race)!;
+  const laneB = $(".lane-b", race)!;
+  const nodesA = $$(".rn", laneA);
+  const nodesB = $$(".rn", laneB);
+  const rows = $$(".rs-row:not(.rs-head)", race);
+  const vA = $(".v-a", race)!;
+  const vB = $(".v-b", race)!;
+
+  // Rails run from the first icon's centre to the last, horizontal or vertical as the layout dictates.
+  const place = () => {
+    for (const lane of [laneA, laneB]) {
+      const track = $(".lane-track", lane)!;
+      const rail = $(".lane-rail", lane)!;
+      const icos = $$(".rn-ico", track);
+      const r = track.getBoundingClientRect();
+      const a = icos[0].getBoundingClientRect();
+      const b = icos[icos.length - 1].getBoundingClientRect();
+      const vertical = Math.abs(a.left - b.left) < 4;
+      rail.classList.toggle("v", vertical);
+      if (vertical) {
+        rail.style.cssText = `left:${a.left + a.width / 2 - r.left - 1}px;top:${a.top + a.height / 2 - r.top}px;height:${b.top - a.top}px;width:2px`;
+      } else {
+        rail.style.cssText = `top:${a.top + a.height / 2 - r.top - 1}px;left:${a.left + a.width / 2 - r.left}px;width:${b.left - a.left}px;height:2px`;
+      }
+    }
+  };
+  place();
+  addEventListener("resize", place, { passive: true });
+  const railP = (lane: HTMLElement, p: number) => $(".lane-rail", lane)!.style.setProperty("--p", String(p));
+  const all = (fn: (n: HTMLElement) => void) => [...nodesA, ...nodesB].forEach(fn);
+
+  if (reduced) {
+    all((n) => n.classList.add("done"));
+    nodesA[nodesA.length - 1].classList.replace("done", "on");
+    railP(laneA, 1);
+    railP(laneB, 1);
+    laneA.classList.add("ended");
+    vA.classList.add("show");
+    vB.classList.add("show");
+    return;
+  }
+  race.classList.add("armed");
+  const vis = visibility(race);
+  const STEP = 700;
+  (async () => {
+    for (;;) {
+      await whenShown(vis);
+      all((n) => n.classList.remove("on", "done"));
+      rows.forEach((r) => r.classList.remove("show"));
+      laneA.classList.remove("ended");
+      vA.classList.remove("show");
+      vB.classList.remove("show");
+      railP(laneA, 0);
+      railP(laneB, 0);
+      await sleep(700);
+      for (let i = 0; i < nodesB.length; i++) {
+        if (i > 0) nodesB[i - 1].classList.replace("on", "done");
+        nodesB[i].classList.add("on");
+        railP(laneB, i / (nodesB.length - 1));
+        if (i < nodesA.length) {
+          if (i > 0) nodesA[i - 1].classList.replace("on", "done");
+          nodesA[i].classList.add("on");
+          railP(laneA, i / (nodesA.length - 1));
+          if (i === nodesA.length - 1) {
+            laneA.classList.add("ended");
+            vA.classList.add("show");
+          }
+        }
+        await sleep(STEP);
+      }
+      nodesB[nodesB.length - 1].classList.replace("on", "done");
+      vB.classList.add("show");
+      await sleep(500);
+      for (const r of rows) {
+        r.classList.add("show");
+        await sleep(380);
+      }
+      await sleep(5500);
+    }
+  })();
+}
+initRace();
 
 /* ---------------- CVErdict section ---------------- */
 async function initCverdict() {

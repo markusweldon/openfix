@@ -212,6 +212,21 @@
             <span class="pp-since">≈ <b data-k="since">0</b> since you opened this page</span>
           </div>
           <p class="prob-src small dim" id="prob-src" hidden></p>
+          <div class="bk" id="bk">
+            <div class="run-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono dim bk-title">backlog · simulated, sped up</span><span class="bk-mode mono" id="bk-mode">by hand</span></div>
+            <div class="bk-body" aria-hidden="true">
+              <div class="bk-gridwrap"><div class="bk-grid" id="bk-grid"></div><span class="bk-sweep" id="bk-sweep"></span></div>
+              <div class="bk-side">
+                <div class="bk-counts">
+                  <div class="bk-c bk-c-open"><b class="mono" id="bk-open">0</b><span>open findings</span></div>
+                  <div class="bk-c bk-c-fixed"><b class="mono" id="bk-fixed">0</b><span>fixed</span></div>
+                </div>
+                <svg class="bk-spark" id="bk-spark" viewBox="0 0 200 64" preserveAspectRatio="none"><path class="bk-area" d="" /><path class="bk-line" d="" /></svg>
+                <div class="bk-log mono" id="bk-log"></div>
+              </div>
+            </div>
+            <p class="bk-cap" id="bk-cap">Scanners add findings faster than anyone can fix them by hand.</p>
+          </div>
           <p class="prob-turn">OpenFix closes the gap: it turns findings into fixes that are <span class="lime">already proven</span>.</p>
         </div>
       </section>
@@ -372,15 +387,45 @@ openfix fix findings/semgrep.sarif --only path-traversal-path-join-var \
           <p class="kicker mono">Why OpenFix</p>
           <h2 id="diff-title">Other autofix asks for trust. <span class="lime">OpenFix shows its work.</span></h2>
           <p class="narrow">Built-in autofix is convenient: one scanner, one vendor model, one patch to eyeball. OpenFix takes findings from any scanner, lets you pick the model, proves every fix before you see it, and only pays for tokens where a model is actually needed.</p>
-          <div class="diff" id="diff" role="table" aria-label="Typical built-in autofix compared with OpenFix">
-            <div class="diff-row diff-head" role="row"><span role="columnheader"></span><span role="columnheader">Typical built-in autofix</span><span role="columnheader" class="diff-of">OpenFix</span></div>
-            <div class="diff-row" role="row"><span role="rowheader">Findings it fixes</span><span role="cell">Usually its own scanner’s</span><span role="cell">Any scanner: Snyk, Semgrep, CodeQL, Trivy, Dependabot or any SARIF</span></div>
-            <div class="diff-row" role="row"><span role="rowheader">Model</span><span role="cell">The vendor’s choice</span><span role="cell">Any model, or a local one so code never leaves</span></div>
-            <div class="diff-row" role="row"><span role="rowheader">Before a fix reaches you</span><span role="cell">A patch that looks right</span><span role="cell">Rescan, tests, and a regression test that must fail on the old code</span></div>
-            <div class="diff-row" role="row"><span role="rowheader">Evidence</span><span role="cell">Trust the vendor</span><span role="cell">A signed receipt anyone can re-check</span></div>
-            <div class="diff-row" role="row"><span role="rowheader">What a fix costs</span><span role="cell">Bundled into the vendor’s pricing</span><span role="cell">Your provider’s token price, no markup. Tokens and dollars on every receipt</span></div>
-            <div class="diff-row" role="row"><span role="rowheader">Control</span><span role="cell">The vendor’s settings</span><span role="cell">Policy as code in the repo: rules, protected paths, budgets</span></div>
-            <div class="diff-row" role="row"><span role="rowheader">Where it runs</span><span role="cell">Usually the vendor’s cloud</span><span role="cell">In CI or on a laptop. Open source, MIT</span></div>
+          <div class="race" id="race">
+            <div class="run-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono dim race-title">same finding, two paths · example</span></div>
+            <div class="race-f mono"><span class="rf-tool">Semgrep</span><span class="rf-sev">high</span><span class="rf-what">SQL injection</span><span class="rf-where">api/users.py:42</span></div>
+            <div class="race-lanes">
+              <div class="lane lane-a" aria-label="Typical built-in autofix: its own scanner, its own model, a suggested patch, then you decide whether it looks right">
+                <p class="lane-name mono">Typical built-in autofix</p>
+                <ol class="lane-track">
+<li class="rn" data-hue="muted"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.5 16.5 21 21" /></svg></span><span class="rn-name">Its scanner</span><span class="rn-sub mono">one vendor</span></li>
+<li class="rn" data-hue="muted"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12" /></svg></span><span class="rn-name">Its model</span><span class="rn-sub mono">vendor’s choice</span></li>
+<li class="rn" data-hue="muted"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M7 4v7M3.5 7.5h7M13.5 17h7M5 21h14" /></svg></span><span class="rn-name">A patch</span><span class="rn-sub mono">suggested</span></li>
+<li class="rn rn-ask" data-hue="amber"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.2 2.75c-.75.35-1.2 1-1.2 1.8V15M12 19h.01" /></svg></span><span class="rn-name">Looks right?</span><span class="rn-sub mono">your call</span></li>
+                  <li class="lane-gap mono" aria-hidden="true">- - - no rescan · no tests · no receipt - - -</li>
+                  <span class="lane-rail" aria-hidden="true"><i></i></span>
+                </ol>
+                <p class="lane-verdict mono v-a">? Looks right. Untested.</p>
+              </div>
+              <div class="lane lane-b" aria-label="OpenFix: any scanner, policy, any model, then a rescan, your tests and a regression test, and a signed receipt">
+                <p class="lane-name mono lime">OpenFix</p>
+                <ol class="lane-track">
+<li class="rn" data-hue="blue"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.5 16.5 21 21" /></svg></span><span class="rn-name">Any scanner</span><span class="rn-sub mono">SARIF in</span></li>
+<li class="rn" data-hue="blue"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /></svg></span><span class="rn-name">Policy</span><span class="rn-sub mono">openfix.yaml</span></li>
+<li class="rn" data-hue="violet"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12" /></svg></span><span class="rn-name">Any model</span><span class="rn-sub mono">or local</span></li>
+<li class="rn" data-hue="lime"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.5 16.5 21 21M8 11l2 2 4-4" /></svg></span><span class="rn-name">Rescan</span><span class="rn-sub mono">finding gone</span></li>
+<li class="rn" data-hue="lime"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 14h9" /></svg></span><span class="rn-name">Tests</span><span class="rn-sub mono">all pass</span></li>
+<li class="rn" data-hue="lime"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M9 12l2 2 4-4" /></svg></span><span class="rn-name">Regression</span><span class="rn-sub mono">fails before</span></li>
+<li class="rn" data-hue="amber"><span class="rn-ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg></span><span class="rn-name">Receipt</span><span class="rn-sub mono">signed · PR</span></li>
+                  <span class="lane-rail" aria-hidden="true"><i></i></span>
+                </ol>
+                <p class="lane-verdict mono v-b">✔ Proven · draft PR opened</p>
+              </div>
+            </div>
+            <div class="rs" role="table" aria-label="What each path gives you">
+              <div class="rs-row rs-head" role="row"><span role="columnheader"></span><span role="columnheader">Built-in autofix</span><span role="columnheader" class="lime">OpenFix</span></div>
+                <div class="rs-row" role="row"><span role="rowheader">Rescan</span><span role="cell" class="rs-a">not run</span><span role="cell" class="rs-b">finding gone</span></div>
+                <div class="rs-row" role="row"><span role="rowheader">Your tests</span><span role="cell" class="rs-a">not run</span><span role="cell" class="rs-b">all pass</span></div>
+                <div class="rs-row" role="row"><span role="rowheader">Exploit test</span><span role="cell" class="rs-a">none</span><span role="cell" class="rs-b">fails on old code, passes on new</span></div>
+                <div class="rs-row" role="row"><span role="rowheader">Evidence</span><span role="cell" class="rs-a">trust the vendor</span><span role="cell" class="rs-b">signed in-toto receipt</span></div>
+                <div class="rs-row" role="row"><span role="rowheader">Cost</span><span role="cell" class="rs-a">bundled in the price</span><span role="cell" class="rs-b">18,402 tokens · $0.21, on the receipt</span></div>
+            </div>
           </div>
 
           <div class="tok" id="tokens">
