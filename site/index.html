@@ -87,9 +87,9 @@
               <span class="lime">Verified fixes out.</span>
             </h1>
             <p class="lede">
-              OpenFix reads the reports your scanners already write, has the model you choose patch each finding in a
-              throwaway checkout, then checks the patch <strong>without trusting the model</strong>. A fix only counts
-              when the scanner, your tests and a new regression test all agree.
+              OpenFix turns scanner findings into proven fixes. Any model writes each patch in a throwaway sandbox,
+              then OpenFix checks it <strong>without trusting the model</strong>: a rescan, the test suite, and a new
+              regression test that must fail on the old code. Only fixes that pass all three ship as a draft PR.
             </p>
 
             <div class="install" data-tabs>
