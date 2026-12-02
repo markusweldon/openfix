@@ -1713,12 +1713,12 @@ function initMark() {
         alpha = inK;
         if (t >= T1 && t < T2) {
           e = ease(clamp(((t - T1) / T.conv - p.d) / 0.35));
-          col = mix(p.base, VIOLET, clamp(e * 1.6));
+          col = p.base; // a finding keeps its severity until it is proven
         } else if (t >= T2 && t < T4) {
           e = 1;
           const passed = p.ty < sweepY || t >= T3;
           if (passed) verified++;
-          col = !passed ? VIOLET : t < T3 && sweepY - p.ty < 12 ? WHITE : LIME;
+          col = !passed ? p.base : t < T3 && sweepY - p.ty < 12 ? WHITE : LIME;
         } else if (t >= T4) {
           const u = clamp((t - T4) / T.rel);
           e = 1 - ease(u);
