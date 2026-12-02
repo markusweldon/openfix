@@ -81,15 +81,14 @@
         </div>
         <div class="wrap hero-in">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="pill pill-lime">v0.4</span> Open source · MIT · alpha</p>
+            <p class="eyebrow"><span class="pill pill-lime">v0.4 alpha</span> Vendor-neutral · Model-agnostic · Open source</p>
             <h1 id="hero-title">
               Scanner findings in.<br />
               <span class="lime">Verified fixes out.</span>
             </h1>
             <p class="lede">
-              OpenFix turns scanner findings into proven fixes. Any model writes each patch in a throwaway sandbox,
-              then OpenFix checks it <strong>without trusting the model</strong>: a rescan, the test suite, and a new
-              regression test that must fail on the old code. Only fixes that pass all three ship as a draft PR.
+              Any model writes the patch. OpenFix proves it: rescan, tests, regression test.
+              <strong>Only proven fixes ship.</strong>
             </p>
 
             <div class="install" data-tabs>
@@ -111,22 +110,34 @@
             </div>
           </div>
 
-          <div class="hero-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64" class="big-mark">
-              <defs>
-                <radialGradient id="tileGlow" cx="50%" cy="40%" r="70%">
-                  <stop offset="0" stop-color="#d9fb6e" />
-                  <stop offset="1" stop-color="#C6F432" />
-                </radialGradient>
-              </defs>
-              <rect class="bm-tile" width="64" height="64" rx="17.28" fill="url(#tileGlow)" />
-              <path class="bm-ring" pathLength="100" d="M45.77 30.4 A15 15 0 1 1 31 18" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" />
-              <path class="bm-check" pathLength="100" d="M23.5 33.5 L30 40 L48.5 17" fill="none" stroke="#0A0E16" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <div class="orbit o1"><span>rescan ✔</span></div>
-            <div class="orbit o2"><span>tests ✔</span></div>
-            <div class="orbit o3"><span>regression ✔</span></div>
+          <div class="hero-mark mark p0" id="mark" aria-hidden="true">
+            <span class="mark-glow"></span>
+            <span class="mark-tile"></span>
+            <canvas class="mark-cv" id="mark-cv" width="420" height="420"></canvas>
+            <p class="mark-note mono" id="mk-note"></p>
+            <div class="mark-count mono">
+              <span class="mc-open"><b id="mk-open">0</b> open</span>
+              <span class="mc-ver"><b id="mk-ver">0</b> verified</span>
+              <span class="mc-rev"><b id="mk-rev">0</b> need review</span>
+            </div>
+            <div class="mk-bar"><i class="b-h"></i><i class="b-m"></i><i class="b-l"></i><i class="b-s"></i><i class="b-r"></i><i class="b-v"></i></div>
+            <p class="mark-status mono">
+              <span class="ms0">each dot is one finding <i class="k-h"></i>high <i class="k-m"></i>medium <i class="k-l"></i>low</span>
+              <span class="ms1">writing fixes · any model</span>
+              <span class="ms2">proving · rescan · tests · regression</span>
+              <span class="ms3">proven fixes ship · receipts signed</span>
+            </p>
           </div>
+        </div>
+
+        <!-- WHY IT'S DIFFERENT, AT A GLANCE -->
+        <div class="wrap">
+          <ul class="pillars" aria-label="What makes OpenFix different">
+            <li class="pl reveal" style="--hue: var(--lime)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" /></svg></span><b>Proven, not suggested</b><span>Every fix passes a rescan, the tests and a regression test that fails on the old code.</span></li>
+            <li class="pl reveal" style="--hue: var(--blue)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h6" /></svg></span><b>Vendor-neutral</b><span>Snyk, Semgrep, CodeQL, Trivy or any SARIF. Keep the scanners already in place.</span></li>
+            <li class="pl reveal" style="--hue: var(--violet)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12" /></svg></span><b>Model-agnostic</b><span>Claude, GPT, Gemini or a local model. Switch with one flag, pay only for tokens that count.</span></li>
+            <li class="pl reveal" style="--hue: var(--amber)"><span class="pl-ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg></span><b>Signed receipts</b><span>In-toto evidence for every fix. Audit becomes a command, not a meeting.</span></li>
+          </ul>
         </div>
 
         <!-- LIVE PIPELINE -->
@@ -184,8 +195,13 @@
       <section class="sec prob" id="problem" aria-labelledby="prob-title">
         <div class="wrap">
           <p class="kicker mono">The problem</p>
-          <h2 id="prob-title">Scanners got faster. <span class="prob-dim">Fixing didn't.</span></h2>
-          <p class="narrow">Every scan adds findings, and every finding becomes a ticket that waits for an engineer. The queue grows faster than anyone can work through it, and AI is now finding vulnerabilities faster than ever.</p>
+          <h2 id="prob-title">The backlog grew. <span class="prob-dim">The team didn't.</span></h2>
+          <p class="narrow">Every scanner adds findings, and the count only goes up. Burning it down properly is still manual work, one ticket at a time, for a security team that didn't get any bigger.</p>
+          <ul class="prob-why">
+            <li class="reveal"><b class="mono">01</b><div><strong>Volume isn’t the risk.</strong> Plenty of findings are noise. The dangerous ones sit among them, waiting.</div></li>
+            <li class="reveal"><b class="mono">02</b><div><strong>Low severity isn’t low risk.</strong> Attackers now use AI to find and chain the lows and mediums left in backlogs.</div></li>
+            <li class="reveal"><b class="mono">03</b><div><strong>Fixing didn’t scale.</strong> Suggestions still need someone to check them. That someone is the bottleneck.</div></li>
+          </ul>
           <div class="prob-grid" id="prob-live" hidden>
             <div class="prob-stats">
               <div class="ps"><b class="mono" data-k="ytd"></b><span>CVEs published in <i data-k="year"></i> so far</span><em class="mono" data-k="vsprev"></em></div>
@@ -227,14 +243,14 @@
             </div>
             <p class="bk-cap" id="bk-cap">Scanners add findings faster than anyone can fix them by hand.</p>
           </div>
-          <p class="prob-turn">OpenFix closes the gap: it turns findings into fixes that are <span class="lime">already proven</span>.</p>
+          <p class="prob-turn">OpenFix burns down the backlog properly: it drops findings a fresh scan can’t reproduce, fixes the real ones, and <span class="lime">proves every fix</span>.</p>
         </div>
       </section>
 
       <!-- BRING YOUR OWN SCANNER AND MODEL -->
       <section class="byo" aria-labelledby="byo-title">
         <div class="wrap">
-          <p class="kicker mono center">Vendor-neutral by design</p>
+          <p class="kicker mono center">Vendor-neutral. Model-agnostic.</p>
           <h2 id="byo-title" class="center"><span class="lime">Verified fixes.</span> Any scanner. Any model.</h2>
           <p class="byo-sub center">OpenFix reads findings from Snyk, Semgrep, CodeQL, Trivy or any SARIF report, fixes them with Claude, GPT, Gemini or a local model, and proves every patch with a rescan, the test suite and a new regression test. Only proven fixes ship.</p>
           <div class="byo-map" id="byo">

@@ -1530,3 +1530,429 @@ async function initCverdict() {
   countUp(box, Object.keys(vals).map((k) => [$(`[data-k="${k}"]`, box)!, vals[k], (n: number) => fmt.format(n)] as const));
 }
 initCverdict();
+
+/* ---------------- hero mark: the backlog of findings assembles into the OpenFix mark ---------------- */
+function initMark() {
+  const host = $("#mark");
+  const cv = $<HTMLCanvasElement>("#mark-cv");
+  const ctx = cv?.getContext("2d");
+  if (!host || !cv || !ctx) return;
+  const el = {
+    open: $("#mk-open")!,
+    ver: $("#mk-ver")!,
+    rev: $("#mk-rev")!,
+    note: $("#mk-note")!,
+    bar: $$(".mk-bar i", host),
+  };
+  const W = 420; // CSS px, square
+  const S = 260; // the mark's size
+  const O = (W - S) / 2;
+  const C = W / 2;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = W * dpr;
+  cv.height = W * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // On phones the whole piece scales to fit the column.
+  const fit = () => {
+    const avail = host.parentElement?.clientWidth ?? W;
+    host.style.setProperty("--ms", String(innerWidth >= 960 ? 1 : Math.min(1, avail / W)));
+  };
+  fit();
+  addEventListener("resize", fit, { passive: true });
+
+  type RGB = [number, number, number];
+  const SEV: RGB[] = [
+    [255, 123, 114], // high
+    [255, 190, 92], // medium
+    [125, 178, 255], // low
+  ];
+  const AMBER: RGB = [255, 190, 92];
+  const VIOLET: RGB = [191, 162, 255];
+  const LIME: RGB = [198, 244, 50];
+  const WHITE: RGB = [245, 255, 220];
+  const GREY: RGB = [108, 118, 137];
+
+  // Timeline, in ms: findings pile up, stale ones drop and a model writes fixes, the proof sweep, hold, release.
+  const T = { swarm: 3200, conv: 1900, sweep: 1400, hold: 3000, rel: 1100 };
+  const T1 = T.swarm;
+  const T2 = T1 + T.conv;
+  const T3 = T2 + T.sweep;
+  const T4 = T3 + T.hold;
+  const CYCLE = T4 + T.rel;
+  const STALE_MS = 1000;
+  const OUT_MS = 1500;
+
+  type Kind = "mark" | "edge" | "stale" | "bad";
+  type P = { kind: Kind; tx: number; ty: number; a: number; r: number; w: number; sev: number; d: number; s: number; ox: number; oy: number; fx: number; fy: number };
+  const pts: P[] = [];
+  const mk = (kind: Kind, tx: number, ty: number) => {
+    const roll = Math.random();
+    pts.push({
+      kind,
+      tx,
+      ty,
+      a: Math.random() * Math.PI * 2,
+      r: 34 + Math.pow(Math.random(), 0.55) * 176,
+      w: (0.18 + Math.random() * 0.55) * (Math.random() < 0.3 ? -1 : 1),
+      sev: roll < 0.4 ? 0 : roll < 0.75 ? 1 : 2,
+      d: ((ty - O) / S) * 0.5 + Math.random() * 0.15,
+      s: Math.pow(Math.random(), 0.8) * T.swarm * 0.8, // when it lands in the backlog
+      ox: 0,
+      oy: 0,
+      fx: C + (Math.random() - 0.5) * 220, // where a rejected fix drifts to
+      fy: W + 10 + Math.random() * 30,
+    });
+  };
+
+  // Targets: the logo's ring and check, rasterised and sampled into points.
+  const oc = document.createElement("canvas");
+  oc.width = S;
+  oc.height = S;
+  const o = oc.getContext("2d")!;
+  const k = S / 64;
+  o.setTransform(k, 0, 0, k, 0, 0);
+  o.lineCap = "round";
+  o.lineJoin = "round";
+  o.lineWidth = 6.5;
+  o.strokeStyle = "#fff";
+  o.stroke(new Path2D("M45.77 30.4 A15 15 0 1 1 31 18"));
+  o.stroke(new Path2D("M23.5 33.5 L30 40 L48.5 17"));
+  const px = o.getImageData(0, 0, S, S).data;
+  const STEP = 4;
+  const marks: [number, number][] = [];
+  for (let y = STEP / 2; y < S; y += STEP)
+    for (let x = STEP / 2; x < S; x += STEP)
+      if (px[(Math.floor(y) * S + Math.floor(x)) * 4 + 3] > 140) marks.push([O + x + (Math.random() - 0.5), O + y + (Math.random() - 0.5)]);
+  marks.forEach(([x, y]) => mk("mark", x, y));
+  // Severity clusters like real hotspots: a smooth random field over the mark, cut at 40% / 35% / 25%,
+  // with a little speckle so the patches don't look painted on.
+  {
+    const ph = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
+    const field = (x: number, y: number) =>
+      Math.sin(x * 0.055 + ph[0]) + Math.sin(y * 0.047 + ph[1]) + Math.sin((x + y) * 0.033 + ph[2]) + 0.8 * Math.sin((x - y) * 0.066 + ph[3]);
+    const vals = pts.map((p) => field(p.tx, p.ty));
+    const sorted = [...vals].sort((u, v) => u - v);
+    const q40 = sorted[Math.floor(sorted.length * 0.4)];
+    const q75 = sorted[Math.floor(sorted.length * 0.75)];
+    pts.forEach((p, i) => {
+      p.sev = Math.random() < 0.1 ? (Math.random() * 3) | 0 : vals[i] < q40 ? 0 : vals[i] < q75 ? 1 : 2;
+    });
+  }
+  // Stale findings: a fresh scan can't reproduce them, so they never reach a model.
+  const nStale = Math.round(marks.length * 0.06);
+  for (let i = 0; i < nStale; i++) mk("stale", O + Math.random() * S, O + Math.random() * S);
+  // Fixes that fail verification: they sit in the mark, then leave for a human to review.
+  const nBad = 12;
+  for (let i = 0; i < nBad; i++) {
+    const [x, y] = marks[(Math.random() * marks.length) | 0];
+    mk("bad", x + 1.5, y + 1.5);
+  }
+  const N = pts.length; // every one of these is a finding
+  // The tile's rounded outline: not a finding, it appears as the fix takes shape.
+  const R = 17.28 * k;
+  const straight = S - 2 * R;
+  const arc = (Math.PI * R) / 2;
+  const L = 4 * straight + 4 * arc;
+  const corner = (cx: number, cy: number, from: number, s: number): [number, number] => {
+    const t = from + (s / arc) * (Math.PI / 2);
+    return [cx + Math.cos(t) * R, cy + Math.sin(t) * R];
+  };
+  for (let s = 0; s < L; s += 6) {
+    let q = s;
+    let p: [number, number];
+    if (q < straight) p = [O + R + q, O];
+    else if ((q -= straight) < arc) p = corner(O + S - R, O + R, -Math.PI / 2, q);
+    else if ((q -= arc) < straight) p = [O + S, O + R + q];
+    else if ((q -= straight) < arc) p = corner(O + S - R, O + S - R, 0, q);
+    else if ((q -= arc) < straight) p = [O + S - R - q, O + S];
+    else if ((q -= straight) < arc) p = corner(O + R, O + S - R, Math.PI / 2, q);
+    else if ((q -= arc) < straight) p = [O, O + S - R - q];
+    else p = corner(O + R, O + R, Math.PI, q - straight);
+    mk("edge", p[0], p[1]);
+  }
+
+  // A few findings get a name. Hover one to pause and see the fix.
+  const NAMED: { sev: string; tool: string; what: string; where: string; del: string; add: string; by: string }[] = [
+    { sev: "high", tool: "Snyk", what: "SQL injection", where: "api/users.js:42", del: 'db.query("… id=" + id)', add: 'db.query("… id=?", [id])', by: "Claude" },
+    { sev: "med", tool: "CodeQL", what: "reflected XSS", where: "web/render.ts:88", del: "el.innerHTML = q", add: "el.textContent = q", by: "GPT" },
+    { sev: "high", tool: "Trivy", what: "CVE in lodash", where: "package.json", del: '"lodash": "4.17.20"', add: '"lodash": "4.17.21"', by: "no model" },
+    { sev: "high", tool: "Gitleaks", what: "hard-coded secret", where: "config/prod.yml:3", del: "api_key: sk_live_9f…", add: "api_key: ${API_KEY}", by: "Gemini" },
+    { sev: "med", tool: "Semgrep", what: "path traversal", where: "src/files.js:11", del: "path.join(root, name)", add: "safeJoin(root, name)", by: "Claude" },
+    { sev: "low", tool: "Bandit", what: "weak hash (MD5)", where: "auth/tokens.py:19", del: "hashlib.md5(t)", add: "hashlib.sha256(t)", by: "Ollama" },
+    { sev: "high", tool: "Dependabot", what: "vulnerable requests", where: "requirements.txt", del: "requests==2.25.0", add: "requests==2.32.3", by: "no model" },
+    { sev: "med", tool: "Checkov", what: "public S3 bucket", where: "infra/s3.tf:12", del: 'acl = "public-read"', add: 'acl = "private"', by: "GPT" },
+  ];
+  let paused = false;
+  const node = (tag: string, cls: string, text?: string) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const chips = NAMED.map((f, i) => {
+    const chip = node("div", `mark-chip mono sev-${f.sev}`);
+    const head = node("div", "mc-head");
+    head.append(node("i", ""), node("b", "", f.tool), ` ${f.what}`);
+    const card = node("div", "mc-card");
+    card.append(
+      node("div", "mc-where", f.where),
+      node("div", "mc-del", `- ${f.del}`),
+      node("div", "mc-add", `+ ${f.add}`),
+      node("div", "mc-by", `${f.by === "no model" ? "dependency bump, no model" : `fix by ${f.by}`} · rescan · tests · regression`),
+    );
+    chip.append(head, card);
+    chip.addEventListener("pointerenter", () => {
+      paused = true;
+      chip.classList.add("open");
+    });
+    chip.addEventListener("pointerleave", () => {
+      paused = false;
+      chip.classList.remove("open");
+    });
+    host.append(chip);
+    return { el: chip, a: (i / NAMED.length) * Math.PI * 2 + 0.2, w: 0.13, // evenly spaced, moving together, so they never overlap
+      s: 250 + i * 260, tx: C + (Math.random() - 0.5) * 80, ty: C + (Math.random() - 0.5) * 80 };
+  });
+
+  const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const ease = (v: number) => (v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2);
+  const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const fmtN = new Intl.NumberFormat("en-US");
+  const shown: Record<string, string> = {};
+  const setText = (key: string, e: HTMLElement, v: string) => {
+    if (shown[key] !== v) e.textContent = shown[key] = v;
+  };
+  const setW = (i: number, v: number) => {
+    const w = `${((v / N) * 100).toFixed(2)}%`;
+    if (shown[`b${i}`] !== w) el.bar[i].style.width = shown[`b${i}`] = w;
+  };
+
+  let phase = "";
+  const setPhase = (n: string) => {
+    if (n === phase) return;
+    phase = n;
+    host.classList.remove("p0", "p1", "p2", "p3");
+    host.classList.add(`p${n}`);
+  };
+  let note = "";
+  const setNote = (text: string, cls: string) => {
+    if (note === text) return;
+    note = text;
+    host.classList.toggle("note-on", !!text);
+    if (text) {
+      el.note.textContent = text;
+      el.note.className = `mark-note mono ${cls}`;
+    }
+  };
+
+  let mx = -999;
+  let my = -999;
+  const hero = host.closest(".hero") ?? document.body;
+  hero.addEventListener("pointermove", (e) => {
+    const r = cv.getBoundingClientRect();
+    const sc = W / r.width;
+    mx = ((e as PointerEvent).clientX - r.left) * sc;
+    my = ((e as PointerEvent).clientY - r.top) * sc;
+  });
+  hero.addEventListener("pointerleave", () => (mx = my = -999));
+
+  const draw = (t: number, now: number) => {
+    // Fade the last frame instead of clearing it, so moving particles leave short trails.
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.fillRect(0, 0, W, W);
+    ctx.globalCompositeOperation = "source-over";
+    const sweepY = O + S * clamp((t - T2) / T.sweep) * 1.08 - 10;
+    const open = [0, 0, 0];
+    let ver = 0;
+    let rev = 0;
+    let stale = 0;
+    for (const p of pts) {
+      let e = 0;
+      let col: RGB = SEV[p.sev];
+      let alpha = 1;
+      let sx: number;
+      let sy: number;
+      let x: number;
+      let y: number;
+      if (p.kind === "edge") {
+        if (t < T1 || t >= T4 + T.rel * 0.6) continue;
+        alpha = t < T2 ? clamp((t - T1) / T.conv) : t >= T4 ? 1 - clamp((t - T4) / (T.rel * 0.6)) : 1;
+        x = p.tx;
+        y = p.ty;
+        col = t < T2 ? VIOLET : p.ty < sweepY || t >= T3 ? LIME : VIOLET;
+        e = 1;
+      } else {
+        // Findings arrive through the swarm phase, sliding in from outside.
+        const since = t < T1 ? t - p.s : 1e9;
+        if (since < 0) continue;
+        const inK = clamp(since / 600);
+        const ang = p.a + (p.w * now) / 1000;
+        const rr = (p.r + (1 - ease(inK)) * 120) * (1 + 0.07 * Math.sin(now / 900 + p.a * 3));
+        sx = C + Math.cos(ang) * rr;
+        sy = C + Math.sin(ang) * rr * 0.9;
+        alpha = inK;
+        let resolved = "";
+        if (p.kind === "stale" && t >= T1) {
+          // A fresh scan can't reproduce it: it greys out and falls away, costing nothing.
+          const u = clamp((t - T1) / STALE_MS);
+          if (t >= T4 || u >= 1) {
+            stale++;
+            continue;
+          }
+          col = mix(SEV[p.sev], GREY, clamp(u * 2.5));
+          sy += u * u * 160;
+          alpha = 1 - u;
+          resolved = "stale";
+          if (u > 0.4) stale++;
+          else open[p.sev]++;
+        } else if (t >= T1 && t < T2) {
+          e = ease(clamp(((t - T1) / T.conv - p.d) / 0.35));
+        } else if (t >= T2 && t < T4) {
+          e = 1;
+          const passed = p.ty < sweepY || t >= T3;
+          if (!passed) col = SEV[p.sev];
+          else if (p.kind === "bad") {
+            // Not proven: it turns amber and is held for a human to review.
+            rev++;
+            resolved = "rev";
+            const u = clamp((t - T3 - 300) / OUT_MS);
+            if (t >= T3 + 300 + OUT_MS) continue;
+            col = AMBER;
+            if (u > 0) {
+              const k2 = ease(u);
+              sx = p.fx;
+              sy = p.fy;
+              e = 1 - k2;
+              alpha = 1 - u * 0.85;
+            }
+          } else {
+            ver++;
+            resolved = "ver";
+            col = t < T3 && sweepY - p.ty < 12 ? WHITE : LIME;
+          }
+        } else if (t >= T4) {
+          if (p.kind === "bad") {
+            rev++;
+            continue;
+          }
+          const u = clamp((t - T4) / T.rel);
+          e = 1 - ease(u);
+          col = mix(LIME, SEV[p.sev], clamp(u * 1.4));
+          alpha = 1 - u;
+          ver++;
+          resolved = "ver";
+        }
+        if (!resolved) open[p.sev]++;
+        const shimmer = e === 1 ? Math.sin(now / 260 + p.a * 9) * 0.35 : 0;
+        x = sx + (p.tx - sx) * e + shimmer;
+        y = sy + (p.ty - sy) * e;
+      }
+      const dx = x - mx;
+      const dy = y - my;
+      const dd = dx * dx + dy * dy;
+      if (dd < 4900 && dd > 0.01) {
+        const dist = Math.sqrt(dd);
+        const f = (1 - dist / 70) * 16;
+        p.ox += ((dx / dist) * f - p.ox) * 0.18;
+        p.oy += ((dy / dist) * f - p.oy) * 0.18;
+      } else {
+        p.ox *= 0.9;
+        p.oy *= 0.9;
+      }
+      x += p.ox;
+      y += p.oy;
+      const formed = e > 0.92;
+      const size = p.kind === "edge" ? 1.3 : p.kind === "bad" && t >= T3 ? 2.8 : formed ? 2.3 : 1.7;
+      const a = (p.kind === "edge" ? 0.5 : formed ? 0.95 : 0.8) * alpha;
+      ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
+    }
+    // The proof sweep, then one ripple off the tile.
+    if (t >= T2 && t < T3) {
+      const g = ctx.createLinearGradient(O - 20, 0, O + S + 20, 0);
+      g.addColorStop(0, "rgba(125,178,255,0)");
+      g.addColorStop(0.5, "rgba(125,178,255,0.6)");
+      g.addColorStop(1, "rgba(125,178,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(O - 20, sweepY - 1, S + 40, 2);
+    }
+    if (t >= T3 && t < T3 + 1200) {
+      const u = (t - T3) / 1200;
+      const sc = 1 + u * 0.3;
+      const half = (S * sc) / 2;
+      const rr = R * sc;
+      ctx.strokeStyle = `rgba(198,244,50,${0.5 * (1 - u)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(C - half + rr, C - half);
+      ctx.arcTo(C + half, C - half, C + half, C + half, rr);
+      ctx.arcTo(C + half, C + half, C - half, C + half, rr);
+      ctx.arcTo(C - half, C + half, C - half, C - half, rr);
+      ctx.arcTo(C - half, C - half, C + half, C - half, rr);
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // Named findings orbit with the swarm, then get pulled in first.
+    for (const c of chips) {
+      let op = 0;
+      let x = 0;
+      let y = 0;
+      let sc = 1;
+      if (t < T1 + T.conv * 0.5 && t >= c.s) {
+        const ang = c.a + (c.w * now) / 1000;
+        const inK = ease(clamp((t - c.s) / 700));
+        const ox = C + Math.cos(ang) * (128 + (1 - inK) * 60);
+        const oy = C + Math.sin(ang) * (172 + (1 - inK) * 40);
+        const e = t < T1 ? 0 : ease(clamp((t - T1) / (T.conv * 0.5)));
+        x = ox + (c.tx - ox) * e;
+        y = oy + (c.ty - oy) * e;
+        op = inK * (1 - e);
+        sc = 1 - 0.55 * e;
+      }
+      c.el.style.opacity = op.toFixed(3);
+      c.el.style.pointerEvents = op > 0.6 ? "auto" : "none";
+      if (op > 0) c.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+    }
+
+    // Counters and the severity bar: every dot is a finding, so the numbers are the dots.
+    const openN = open[0] + open[1] + open[2];
+    setText("open", el.open, fmtN.format(openN));
+    setText("ver", el.ver, fmtN.format(ver));
+    setText("rev", el.rev, fmtN.format(rev));
+    setW(0, open[0]);
+    setW(1, open[1]);
+    setW(2, open[2]);
+    setW(3, stale);
+    setW(4, rev);
+    setW(5, ver);
+    setPhase(t < T1 || t >= T4 ? "0" : t < T2 ? "1" : t < T3 ? "2" : "3");
+    if (t >= T1 && t < T1 + STALE_MS + 600) setNote(`${nStale} not reproduced · dropped · 0 tokens`, "n-stale");
+    else if (t >= T3 + 300 && t < T4) setNote(`${nBad} held for human review`, "n-rev");
+    else setNote("", "");
+  };
+
+  if (reduced) {
+    for (let n = 0; n < 12; n++) draw(T3 + 2200, 0);
+    return;
+  }
+  let visible = false;
+  new IntersectionObserver((es) => es.forEach((en) => (visible = en.isIntersecting))).observe(host);
+  let t = 0;
+  let clock = 0;
+  let last = performance.now();
+  const frame = (now: number) => {
+    const dt = Math.min(64, now - last);
+    last = now;
+    if (visible && !document.hidden && !paused) {
+      t = (t + dt) % CYCLE;
+      clock += dt;
+      draw(t, clock);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+initMark();
