@@ -1067,10 +1067,11 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
 .mk-bar i { display: block; height: 100%; width: 0; transition: width 0.12s linear; }
 .b-h { background: var(--red); } .b-m { background: var(--amber); } .b-l { background: var(--blue); }
 .b-s { background: var(--dim); } .b-r { background: repeating-linear-gradient(45deg, var(--amber) 0 3px, rgba(255, 190, 92, 0.45) 3px 6px); } .b-v { background: var(--lime); }
-.mark-note { position: absolute; left: 0; right: 0; top: 388px; margin: 0; text-align: center; font-size: 11px; white-space: nowrap; opacity: 0; transition: opacity 0.3s ease; }
-.mark.note-on .mark-note { opacity: 1; }
-.mark-note.n-stale { color: var(--dim); }
-.mark-note.n-rev { color: var(--amber); }
+.mark-tag { position: absolute; left: 10px; top: 4px; z-index: 3; margin: 0; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.mark-tag .mt-hint { opacity: 0; transition: opacity 0.4s ease; }
+.mark.p0 .mark-tag .mt-hint { opacity: 1; }
+.ms1s { color: var(--muted) !important; }
+.ms3 b { color: var(--amber); font-weight: 500; }
 .mark-status { position: absolute; left: 0; right: 0; top: 466px; height: 18px; margin: 0; font-size: 11px; letter-spacing: 0.03em; }
 .mark-status span { position: absolute; inset: 0; text-align: center; white-space: nowrap; color: var(--dim); opacity: 0; transition: opacity 0.22s ease; }
 .mark-status i { display: inline-block; width: 7px; height: 7px; margin: 0 5px 0 10px; border-radius: 2px; vertical-align: 0; }
@@ -1078,7 +1079,7 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
 .ms1 { color: var(--violet) !important; }
 .ms2 { color: var(--blue) !important; }
 .ms3 { color: var(--lime) !important; }
-.mark.p0 .ms0, .mark.p1 .ms1, .mark.p2 .ms2, .mark.p3 .ms3 { opacity: 1; transition: opacity 0.35s ease 0.24s; }
+.mark.p0 .ms0, .mark.p1s .ms1s, .mark.p1 .ms1, .mark.p2 .ms2, .mark.p3 .ms3 { opacity: 1; transition: opacity 0.35s ease 0.24s; }
 .mark-chip { position: absolute; left: 0; top: 0; z-index: 2; padding: 4px 9px 4px 8px; border-radius: 8px; font-size: 11px; white-space: nowrap; color: var(--muted); background: rgba(15, 20, 31, 0.9); border: 1px solid var(--line-2); box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.9); opacity: 0; pointer-events: none; cursor: default; will-change: transform, opacity; }
 .mark-chip .mc-head { display: flex; align-items: center; gap: 6px; }
 .mark-chip b { color: var(--fg); font-weight: 600; }

@@ -1541,7 +1541,6 @@ function initMark() {
     open: $("#mk-open")!,
     ver: $("#mk-ver")!,
     rev: $("#mk-rev")!,
-    note: $("#mk-note")!,
     bar: $$(".mk-bar i", host),
   };
   const W = 420; // CSS px, square
@@ -1574,7 +1573,7 @@ function initMark() {
   const GREY: RGB = [108, 118, 137];
 
   // Timeline, in ms: findings pile up, stale ones drop and a model writes fixes, the proof sweep, hold, release.
-  const T = { swarm: 3200, conv: 1900, sweep: 1400, hold: 3000, rel: 1100 };
+  const T = { swarm: 3200, conv: 2400, sweep: 1400, hold: 3000, rel: 1100 };
   const T1 = T.swarm;
   const T2 = T1 + T.conv;
   const T3 = T2 + T.sweep;
@@ -1732,19 +1731,14 @@ function initMark() {
   const setPhase = (n: string) => {
     if (n === phase) return;
     phase = n;
-    host.classList.remove("p0", "p1", "p2", "p3");
+    host.classList.remove("p0", "p1s", "p1", "p2", "p3");
     host.classList.add(`p${n}`);
   };
-  let note = "";
-  const setNote = (text: string, cls: string) => {
-    if (note === text) return;
-    note = text;
-    host.classList.toggle("note-on", !!text);
-    if (text) {
-      el.note.textContent = text;
-      el.note.className = `mark-note mono ${cls}`;
-    }
-  };
+  // The status line carries the run's two honest moments too, so there's no extra row of text.
+  $("#ms-stale")!.textContent = `${nStale} not reproduced · dropped · 0 tokens`;
+  const done = $("#ms-done")!;
+  done.textContent = "proven fixes ship · ";
+  done.append(Object.assign(document.createElement("b"), { textContent: `${nBad} held for human review` }));
 
   let mx = -999;
   let my = -999;
@@ -1928,10 +1922,7 @@ function initMark() {
     setW(3, stale);
     setW(4, rev);
     setW(5, ver);
-    setPhase(t < T1 || t >= T4 ? "0" : t < T2 ? "1" : t < T3 ? "2" : "3");
-    if (t >= T1 && t < T1 + STALE_MS + 600) setNote(`${nStale} not reproduced · dropped · 0 tokens`, "n-stale");
-    else if (t >= T3 + 300 && t < T4) setNote(`${nBad} held for human review`, "n-rev");
-    else setNote("", "");
+    setPhase(t < T1 || t >= T4 ? "0" : t < T1 + STALE_MS ? "1s" : t < T2 ? "1" : t < T3 ? "2" : "3");
   };
 
   if (reduced) {
@@ -1940,7 +1931,7 @@ function initMark() {
   }
   let visible = false;
   new IntersectionObserver((es) => es.forEach((en) => (visible = en.isIntersecting))).observe(host);
-  let t = 0;
+  let t = T.swarm - 1500; // first visit: reach the mark quickly, later loops use the full timing
   let clock = 0;
   let last = performance.now();
   const frame = (now: number) => {
