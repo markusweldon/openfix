@@ -1586,18 +1586,16 @@ function initMark() {
   const WHITE: RGB = [245, 255, 220];
   const GREY: RGB = [108, 118, 137];
 
-  // Timeline, in ms: findings pile up, a rescan drops the stale ones, a model writes fixes, the proof sweep, hold, release.
-  const T = { swarm: 3200, rescan: 2300, conv: 2200, sweep: 1400, hold: 3000, rel: 1100 };
+  // Timeline, in ms: findings pile up, a model writes fixes, OpenFix's proof sweep (rescan, tests, regression), hold, release.
+  const T = { swarm: 3200, conv: 2600, sweep: 1800, hold: 3000, rel: 1100 };
   const T1 = T.swarm;
-  const TR = T1 + T.rescan;
-  const T2 = TR + T.conv;
+  const TR = T1;
+  const T2 = T1 + T.conv;
   const T3 = T2 + T.sweep;
   const T4 = T3 + T.hold;
   const CYCLE = T4 + T.rel;
-  const SCAN_MS = 900; // the rescan line's pass
-  const FLASH_MS = 260; // a stale finding lights up when the line touches it...
+  const FLASH_MS = 240; // when the proof sweep reaches a finding it can't verify, it lights up...
   const FLY_MS = 1000; // ...then flies to its counter
-  const OUT_MS = 1300; // fixes held for review fly to theirs
 
   type Kind = "mark" | "edge" | "stale" | "bad";
   type P = { kind: Kind; tx: number; ty: number; a: number; r: number; w: number; sev: number; d: number; s: number; ox: number; oy: number; st: number; px: number; py: number };
@@ -1616,7 +1614,7 @@ function initMark() {
       s: Math.pow(Math.random(), 0.8) * T.swarm * 0.8, // when it lands in the backlog
       ox: 0,
       oy: 0,
-      st: -1, // when the rescan reached it (stale findings only)
+      st: -1, // when the proof sweep reached it
       px: 0,
       py: 0,
     });
@@ -1658,7 +1656,10 @@ function initMark() {
   }
   // Stale findings: a fresh scan can't reproduce them, so they never reach a model.
   const nStale = Math.round(marks.length * 0.06);
-  for (let i = 0; i < nStale; i++) mk("stale", O + Math.random() * S, O + Math.random() * S);
+  for (let i = 0; i < nStale; i++) {
+    const [x, y] = marks[(Math.random() * marks.length) | 0];
+    mk("stale", x - 1.5, y + 1.5);
+  }
   // Fixes that fail verification: they sit in the mark, then leave for a human to review.
   const nBad = 12;
   for (let i = 0; i < nBad; i++) {
@@ -1749,14 +1750,10 @@ function initMark() {
   const setPhase = (n: string) => {
     if (n === phase) return;
     phase = n;
-    host.classList.remove("p0", "p1s", "p1", "p2", "p3");
+    host.classList.remove("p0", "p1", "p2", "p3");
     host.classList.add(`p${n}`);
   };
-  // The status line carries the run's two honest moments too, so there's no extra row of text.
-  $("#ms-stale")!.textContent = `${nStale} stale · already gone on rescan · skipped, 0 tokens`;
-  const done = $("#ms-done")!;
-  done.textContent = "proven fixes ship · ";
-  done.append(Object.assign(document.createElement("b"), { textContent: `${nBad} held for human review` }));
+
 
   let mx = -999;
   let my = -999;
@@ -1776,7 +1773,6 @@ function initMark() {
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = "source-over";
     const sweepY = O + S * clamp((t - T2) / T.sweep) * 1.08 - 10;
-    const rescanY = t >= T1 ? clamp((t - T1) / SCAN_MS) * (W + 20) - 10 : -99;
     const open = [0, 0, 0];
     let ver = 0;
     let rev = 0;
@@ -1808,56 +1804,34 @@ function initMark() {
         sy = C + Math.sin(ang) * rr * 0.86; // the swarm stays clear of the counters
         alpha = inK;
         let resolved = "";
-        if (p.kind === "stale" && t < T1) p.st = -1;
-        if (p.kind === "stale" && t >= T1) {
-          // The rescan can't find it any more: it lights up, then flies into "stale, skipped". No model, no tokens.
-          if (p.st < 0) {
-            if (t >= TR || rescanY >= sy) {
-              p.st = Math.min(t, TR);
-              p.px = sx;
-              p.py = sy;
-            }
-          }
-          const k = p.st < 0 ? -1 : t - p.st;
-          if (k >= FLASH_MS + FLY_MS) {
-            stale++;
-            continue;
-          }
-          if (k >= 0) {
-            size = 3.2;
-            if (k < FLASH_MS) {
-              col = mix(WHITE, GREY, k / FLASH_MS);
-              sx = p.px;
-              sy = p.py;
-            } else {
-              const u = ease((k - FLASH_MS) / FLY_MS);
-              col = mix(GREY, [170, 178, 192], u);
-              sx = p.px + (dest.stale[0] - p.px) * u;
-              sy = p.py + (dest.stale[1] - p.py) * u - Math.sin(u * Math.PI) * 40;
-              alpha = 1 - u * 0.35;
-            }
-          }
-        } else if (t >= T1 && t < TR) {
-          e = 0;
-        } else if (t >= TR && t < T2) {
+        if (t < T2) p.st = -1;
+        if (t >= T1 && t < T2) {
           e = ease(clamp(((t - TR) / T.conv - p.d) / 0.35));
         } else if (t >= T2 && t < T4) {
           e = 1;
           const passed = p.ty < sweepY || t >= T3;
           if (!passed) col = SEV[p.sev];
-          else if (p.kind === "bad") {
-            // Not proven: it turns amber, then flies into "human review".
-            const u = clamp((t - T3 - 300) / OUT_MS);
-            if (u >= 1) {
-              rev++;
+          else if (p.kind === "bad" || p.kind === "stale") {
+            // The same sweep sorts them: the rescan can't reproduce a finding (grey), or a fix
+            // isn't proven (amber). Either way it lights up and flies to its own counter.
+            if (p.st < 0) p.st = t;
+            const k = t - p.st;
+            const isBad = p.kind === "bad";
+            if (k >= FLASH_MS + FLY_MS) {
+              if (isBad) rev++;
+              else stale++;
               continue;
             }
-            col = AMBER;
+            resolved = "fly";
             size = 3.2;
-            if (u > 0) {
-              const k2 = ease(u);
-              sx = p.tx + (dest.rev[0] - p.tx) * k2;
-              sy = p.ty + (dest.rev[1] - p.ty) * k2 - Math.sin(k2 * Math.PI) * 30;
+            const c0 = isBad ? AMBER : GREY;
+            if (k < FLASH_MS) col = mix(WHITE, c0, k / FLASH_MS);
+            else {
+              const u = ease((k - FLASH_MS) / FLY_MS);
+              const d = isBad ? dest.rev : dest.stale;
+              col = isBad ? AMBER : mix(GREY, [170, 178, 192], u);
+              sx = p.tx + (d[0] - p.tx) * u;
+              sy = p.ty + (d[1] - p.ty) * u - Math.sin(u * Math.PI) * 34;
               e = 0;
             }
           } else {
@@ -1905,15 +1879,6 @@ function initMark() {
       const a = (p.kind === "edge" ? 0.5 : formed ? 0.95 : 0.8) * alpha;
       ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
-    }
-    // The rescan: a grey line passes once over the whole backlog.
-    if (t >= T1 && t < T1 + SCAN_MS) {
-      const g = ctx.createLinearGradient(0, 0, W, 0);
-      g.addColorStop(0, "rgba(169,179,196,0)");
-      g.addColorStop(0.5, "rgba(169,179,196,0.75)");
-      g.addColorStop(1, "rgba(169,179,196,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, rescanY - 1, W, 2);
     }
     // The proof sweep, then one ripple off the tile.
     if (t >= T2 && t < T3) {
@@ -1975,7 +1940,7 @@ function initMark() {
     setW(3, stale);
     setW(4, rev);
     setW(5, ver);
-    setPhase(t < T1 || t >= T4 ? "0" : t < TR ? "1s" : t < T2 ? "1" : t < T3 ? "2" : "3");
+    setPhase(t < T1 || t >= T4 ? "0" : t < T2 ? "1" : t < T3 + 600 ? "2" : "3");
   };
 
   if (reduced) {
@@ -1986,7 +1951,6 @@ function initMark() {
   new IntersectionObserver((es) => es.forEach((en) => (visible = en.isIntersecting))).observe(host);
   let t = T.swarm - 1500; // first visit: reach the mark quickly, later loops use the full timing
   let clock = 0;
-  let swirl = 0; // the swarm's own clock: it slows right down while the rescan passes
   let last = performance.now();
   const frame = (now: number) => {
     const dt = Math.min(64, now - last);
@@ -1994,8 +1958,7 @@ function initMark() {
     if (visible && !document.hidden && !paused) {
       t = (t + dt) % CYCLE;
       clock += dt;
-      swirl += dt * (t >= T1 && t < TR ? 0.12 : 1);
-      draw(t, swirl);
+      draw(t, clock);
     }
     requestAnimationFrame(frame);
   };
