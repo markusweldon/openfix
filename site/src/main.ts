@@ -1965,3 +1965,20 @@ function initMark() {
   requestAnimationFrame(frame);
 }
 initMark();
+
+/* ---------------- version: read from the repo, so the badge follows releases ---------------- */
+(async () => {
+  try {
+    const res = await fetch("https://raw.githubusercontent.com/markusweldon/openfix/main/src/openfix/__init__.py", { cache: "no-store" });
+    if (!res.ok) return;
+    const v = (await res.text()).match(/__version__\s*=\s*["'](\d+)\.(\d+)\.(\d+)["']/);
+    if (!v) return;
+    const badge = $("#ver");
+    if (badge) badge.textContent = `v${v[1]}.${v[2]}`;
+    const full = `v${v[1]}.${v[2]}.${v[3]}`;
+    for (const el of $$("[data-ver-full]")) el.textContent = el.textContent!.replace(/v\d+\.\d+\.\d+/, full);
+    for (const b of $$<HTMLButtonElement>(".copy[data-copy*='markusweldon/openfix@v']")) b.dataset.copy = b.dataset.copy!.replace(/v\d+\.\d+\.\d+/, full);
+  } catch {
+    /* offline: keep the version baked into the page */
+  }
+})();

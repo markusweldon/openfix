@@ -1122,3 +1122,5 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
   .pl b { font-size: 14px; }
   .pl > span:last-child { font-size: 12px; }
 }
+.eyebrow .eb { white-space: nowrap; }
+@media (max-width: 480px) { .eyebrow { flex-wrap: wrap; gap: 6px 7px; font-size: 11px; letter-spacing: -0.01em; } }
