@@ -1531,12 +1531,14 @@ async function initCverdict() {
 }
 initCverdict();
 
-/* ---------------- hero mark: the backlog swarm assembles into the OpenFix mark ---------------- */
+/* ---------------- hero mark: the backlog of findings assembles into the OpenFix mark ---------------- */
 function initMark() {
   const host = $("#mark");
   const cv = $<HTMLCanvasElement>("#mark-cv");
   const ctx = cv?.getContext("2d");
   if (!host || !cv || !ctx) return;
+  const openEl = $("#mk-open")!;
+  const verEl = $("#mk-ver")!;
   const W = 420; // CSS px, square
   const S = 260; // the mark's size
   const O = (W - S) / 2;
@@ -1547,13 +1549,22 @@ function initMark() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   type RGB = [number, number, number];
-  const RED: RGB = [255, 123, 114];
-  const AMBER: RGB = [255, 190, 92];
-  const BLUE: RGB = [125, 178, 255];
+  const HIGH: RGB = [255, 123, 114];
+  const MED: RGB = [255, 190, 92];
+  const LOW: RGB = [125, 178, 255];
   const VIOLET: RGB = [191, 162, 255];
   const LIME: RGB = [198, 244, 50];
   const WHITE: RGB = [245, 255, 220];
-  type P = { tx: number; ty: number; edge: boolean; a: number; r: number; w: number; base: RGB; d: number; ox: number; oy: number };
+
+  // Timeline, in ms: findings pile up, a model writes fixes, verification sweep, hold, release.
+  const T = { swarm: 3200, conv: 1900, sweep: 1400, hold: 2600, rel: 1100 };
+  const T1 = T.swarm;
+  const T2 = T1 + T.conv;
+  const T3 = T2 + T.sweep;
+  const T4 = T3 + T.hold;
+  const CYCLE = T4 + T.rel;
+
+  type P = { tx: number; ty: number; edge: boolean; a: number; r: number; w: number; base: RGB; d: number; s: number; ox: number; oy: number };
   const pts: P[] = [];
   const mk = (tx: number, ty: number, edge: boolean) => {
     const roll = Math.random();
@@ -1564,8 +1575,9 @@ function initMark() {
       a: Math.random() * Math.PI * 2,
       r: 34 + Math.pow(Math.random(), 0.55) * 176,
       w: (0.18 + Math.random() * 0.55) * (Math.random() < 0.3 ? -1 : 1),
-      base: roll < 0.45 ? RED : roll < 0.8 ? AMBER : BLUE,
+      base: roll < 0.4 ? HIGH : roll < 0.75 ? MED : LOW,
       d: ((ty - O) / S) * 0.5 + Math.random() * 0.15,
+      s: Math.pow(Math.random(), 0.8) * T.swarm * 0.8, // when it arrives in the backlog
       ox: 0,
       oy: 0,
     });
@@ -1589,7 +1601,8 @@ function initMark() {
   for (let y = STEP / 2; y < S; y += STEP)
     for (let x = STEP / 2; x < S; x += STEP)
       if (px[(Math.floor(y) * S + Math.floor(x)) * 4 + 3] > 140) mk(O + x + (Math.random() - 0.5), O + y + (Math.random() - 0.5), false);
-  // ...and the tile's rounded outline.
+  const N = pts.length; // every one of these is a finding
+  // The tile's rounded outline (not findings: it fades in as the fix takes shape).
   const R = 17.28 * k;
   const straight = S - 2 * R;
   const arc = (Math.PI * R) / 2;
@@ -1612,16 +1625,38 @@ function initMark() {
     mk(p[0], p[1], true);
   }
 
-  // Timeline, in ms: swarm, converge (model at work), verification sweep, hold, release.
-  const T = { swarm: 2400, conv: 1900, sweep: 1300, hold: 2600, rel: 1100 };
-  const T1 = T.swarm;
-  const T2 = T1 + T.conv;
-  const T3 = T2 + T.sweep;
-  const T4 = T3 + T.hold;
-  const CYCLE = T4 + T.rel;
+  // A few findings get a name, so every dot reads as one of them.
+  const NAMED: [string, string, string][] = [
+    ["high", "Snyk", "SQL injection"],
+    ["med", "CodeQL", "reflected XSS"],
+    ["high", "Trivy", "CVE in lodash"],
+    ["high", "Gitleaks", "hard-coded secret"],
+    ["med", "Semgrep", "path traversal"],
+    ["low", "Bandit", "weak hash (MD5)"],
+    ["high", "Dependabot", "vulnerable requests"],
+    ["med", "Checkov", "public S3 bucket"],
+  ];
+  const chips = NAMED.map(([sev, tool, what], i) => {
+    const el = document.createElement("div");
+    el.className = `mark-chip mono sev-${sev}`;
+    const dot = document.createElement("i");
+    const b = document.createElement("b");
+    b.textContent = tool;
+    el.append(dot, b, ` ${what}`);
+    host.append(el);
+    return { el, a: (i / NAMED.length) * Math.PI * 2 + Math.random() * 0.4, w: 0.1 + Math.random() * 0.08, s: 250 + i * 260, tx: C + (Math.random() - 0.5) * 80, ty: C + (Math.random() - 0.5) * 80 };
+  });
+
   const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
   const ease = (v: number) => (v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2);
   const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const fmtN = new Intl.NumberFormat("en-US");
+  let shownOpen = -1;
+  let shownVer = -1;
+  const counts = (open: number, ver: number) => {
+    if (open !== shownOpen) openEl.textContent = fmtN.format((shownOpen = open));
+    if (ver !== shownVer) verEl.textContent = fmtN.format((shownVer = ver));
+  };
 
   let phase = -1;
   const setPhase = (n: number) => {
@@ -1649,33 +1684,52 @@ function initMark() {
     ctx.fillRect(0, 0, W, W);
     ctx.globalCompositeOperation = "source-over";
     const sweepY = O + S * clamp((t - T2) / T.sweep) * 1.08 - 10;
+    let arrived = 0;
+    let verified = 0;
     for (const p of pts) {
-      // Where the particle would be in the swarm right now.
-      const ang = p.a + (p.w * now) / 1000;
-      const rr = p.r * (1 + 0.07 * Math.sin(now / 900 + p.a * 3));
-      const sx = C + Math.cos(ang) * rr;
-      const sy = C + Math.sin(ang) * rr * 0.9;
-      // How far it has formed into the mark.
       let e = 0;
       let col: RGB = p.base;
-      if (t < T1) e = 0;
-      else if (t < T2) {
-        e = ease(clamp(((t - T1) / T.conv - p.d) / 0.35));
-        col = mix(p.base, VIOLET, clamp(e * 1.6));
-      } else if (t < T4) {
+      let alpha = 1;
+      let sx: number;
+      let sy: number;
+      if (p.edge) {
+        // The tile outline only appears as the fix takes shape.
+        if (t < T1 || t >= T4 + T.rel * 0.6) continue;
+        alpha = t < T2 ? clamp((t - T1) / T.conv) : t >= T4 ? 1 - clamp((t - T4) / (T.rel * 0.6)) : 1;
+        sx = p.tx;
+        sy = p.ty;
         e = 1;
-        const passed = p.ty < sweepY;
-        col = t < T3 && !passed ? VIOLET : LIME;
-        if (t < T3 && passed && sweepY - p.ty < 12) col = WHITE;
+        col = t < T2 ? VIOLET : p.ty < sweepY || t >= T3 ? LIME : VIOLET;
       } else {
-        const u = clamp((t - T4) / T.rel);
-        e = 1 - ease(u);
-        col = mix(LIME, p.base, clamp(u * 1.4));
+        // Findings arrive over the swarm phase, sliding in from outside.
+        const since = t < T1 ? t - p.s : 1e9;
+        if (since < 0) continue;
+        arrived++;
+        const inK = clamp(since / 600);
+        const ang = p.a + (p.w * now) / 1000;
+        const rr = (p.r + (1 - ease(inK)) * 120) * (1 + 0.07 * Math.sin(now / 900 + p.a * 3));
+        sx = C + Math.cos(ang) * rr;
+        sy = C + Math.sin(ang) * rr * 0.9;
+        alpha = inK;
+        if (t >= T1 && t < T2) {
+          e = ease(clamp(((t - T1) / T.conv - p.d) / 0.35));
+          col = mix(p.base, VIOLET, clamp(e * 1.6));
+        } else if (t >= T2 && t < T4) {
+          e = 1;
+          const passed = p.ty < sweepY || t >= T3;
+          if (passed) verified++;
+          col = !passed ? VIOLET : t < T3 && sweepY - p.ty < 12 ? WHITE : LIME;
+        } else if (t >= T4) {
+          const u = clamp((t - T4) / T.rel);
+          e = 1 - ease(u);
+          col = mix(LIME, p.base, clamp(u * 1.4));
+          alpha = 1 - u;
+          verified++;
+        }
       }
       const shimmer = e === 1 ? Math.sin(now / 260 + p.a * 9) * 0.35 : 0;
       let x = sx + (p.tx - sx) * e + shimmer;
       let y = sy + (p.ty - sy) * e;
-      // The pointer pushes particles aside.
       const dx = x - mx;
       const dy = y - my;
       const dd = dx * dx + dy * dy;
@@ -1691,16 +1745,16 @@ function initMark() {
       x += p.ox;
       y += p.oy;
       const formed = e > 0.92;
-      const size = p.edge ? (formed ? 1.3 : 1.4) : formed ? 2.3 : 1.6;
-      const alpha = p.edge ? (formed ? 0.5 : 0.55) : formed ? 0.95 : 0.75;
-      ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${alpha})`;
+      const size = p.edge ? 1.3 : formed ? 2.3 : 1.7;
+      const a = (p.edge ? 0.5 : formed ? 0.95 : 0.8) * alpha;
+      ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
     }
     // Sweep line while verifying, then one ripple off the tile.
     if (t >= T2 && t < T3) {
       const g = ctx.createLinearGradient(O - 20, 0, O + S + 20, 0);
       g.addColorStop(0, "rgba(125,178,255,0)");
-      g.addColorStop(0.5, "rgba(125,178,255,0.55)");
+      g.addColorStop(0.5, "rgba(125,178,255,0.6)");
       g.addColorStop(1, "rgba(125,178,255,0)");
       ctx.fillStyle = g;
       ctx.fillRect(O - 20, sweepY - 1, S + 40, 2);
@@ -1721,7 +1775,32 @@ function initMark() {
       ctx.closePath();
       ctx.stroke();
     }
-    ctx.globalCompositeOperation = "source-over";
+
+    // Named findings orbit with the swarm, then get pulled in first.
+    for (const c of chips) {
+      let op = 0;
+      let x = 0;
+      let y = 0;
+      let sc = 1;
+      if (t < T1 + T.conv * 0.5 && t >= c.s) {
+        const ang = c.a + (c.w * now) / 1000;
+        const inK = ease(clamp((t - c.s) / 700));
+        const ox = C + Math.cos(ang) * (128 + (1 - inK) * 60);
+        const oy = C + Math.sin(ang) * (172 + (1 - inK) * 40);
+        const e = t < T1 ? 0 : ease(clamp((t - T1) / (T.conv * 0.5)));
+        x = ox + (c.tx - ox) * e;
+        y = oy + (c.ty - oy) * e;
+        op = inK * (1 - e);
+        sc = 1 - 0.55 * e;
+      }
+      c.el.style.opacity = op.toFixed(3);
+      if (op > 0) c.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+    }
+
+    // Counters: every dot is a finding, so the numbers are literally the dots.
+    if (t < T1) counts(arrived, 0);
+    else if (t < T2) counts(N, 0);
+    else counts(N - verified, verified);
     setPhase(t < T1 || t >= T4 ? 0 : t < T2 ? 1 : t < T3 ? 2 : 3);
   };
 
