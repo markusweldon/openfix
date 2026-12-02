@@ -1046,32 +1046,33 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
 }
 
 /* ---------- hero mark: the backlog swarm assembles into the mark ---------- */
-.hero-mark.mark { width: 420px; height: 490px; aspect-ratio: auto; }
+.hero-mark.mark { width: 420px; height: 500px; aspect-ratio: auto; }
 @media (max-width: 959px) {
-  .hero-mark.mark { display: block; justify-self: start; margin: 8px 0 calc((var(--ms, 1) - 1) * 490px) calc(50% - 210px); transform: scale(var(--ms, 1)); transform-origin: top center; }
+  .hero-mark.mark { display: block; justify-self: start; margin: 8px 0 calc((var(--ms, 1) - 1) * 500px) calc(50% - 210px); transform: scale(var(--ms, 1)); transform-origin: top center; }
 }
 @media (min-width: 960px) and (max-width: 1180px) { .hero-mark.mark { transform: scale(0.82); margin: -40px -38px; } }
-.mark-cv { position: absolute; left: 0; top: 0; width: 420px; height: 420px; }
+.mark-cv { position: absolute; left: 0; top: 0; width: 420px; height: 500px; }
 .mark-glow { position: absolute; left: 50%; top: 210px; width: 460px; height: 460px; margin: -230px 0 0 -230px; border-radius: 50%; background: radial-gradient(circle, rgba(198, 244, 50, 0.2), transparent 60%); opacity: 0.12; transition: opacity 1s ease; pointer-events: none; }
 .mark.p1 .mark-glow { opacity: 0.35; }
 .mark.p2 .mark-glow { opacity: 0.6; }
 .mark.p3 .mark-glow { opacity: 1; }
 .mark-tile { position: absolute; left: 80px; top: 80px; width: 260px; height: 260px; border-radius: 70px; background: linear-gradient(150deg, rgba(198, 244, 50, 0.09), transparent 55%), rgba(15, 20, 31, 0.6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 40px 90px -30px rgba(0, 0, 0, 0.9); opacity: 0; transform: scale(0.96); transition: opacity 0.9s ease, transform 0.9s ease; }
 .mark.p2 .mark-tile, .mark.p3 .mark-tile { opacity: 1; transform: none; }
-.mark-count { position: absolute; left: -20px; right: -20px; top: 422px; display: flex; justify-content: center; gap: 16px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-.mark-count b { display: inline-block; min-width: 3ch; text-align: right; margin-right: 5px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; vertical-align: -2px; }
+.mark-count { position: absolute; z-index: 1; left: 0; right: 0; top: 414px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 0 6px; font-size: 10.5px; color: var(--dim); text-align: center; white-space: nowrap; }
+.mark-count span { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.mark-count b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .mc-open b { color: var(--red); }
 .mc-ver b { color: var(--lime); }
+.mc-stale b { color: var(--muted); }
 .mc-rev b { color: var(--amber); }
-.mk-bar { position: absolute; left: 60px; right: 60px; top: 452px; height: 4px; display: flex; gap: 0; border-radius: 4px; overflow: hidden; background: var(--ink-4); }
+.mk-bar { position: absolute; left: 60px; right: 60px; top: 462px; height: 4px; display: flex; gap: 0; border-radius: 4px; overflow: hidden; background: var(--ink-4); }
 .mk-bar i { display: block; height: 100%; width: 0; transition: width 0.12s linear; }
 .b-h { background: var(--red); } .b-m { background: var(--amber); } .b-l { background: var(--blue); }
 .b-s { background: var(--dim); } .b-r { background: repeating-linear-gradient(45deg, var(--amber) 0 3px, rgba(255, 190, 92, 0.45) 3px 6px); } .b-v { background: var(--lime); }
-.mark-note { position: absolute; left: 0; right: 0; top: 388px; margin: 0; text-align: center; font-size: 11px; white-space: nowrap; opacity: 0; transition: opacity 0.3s ease; }
-.mark.note-on .mark-note { opacity: 1; }
-.mark-note.n-stale { color: var(--dim); }
-.mark-note.n-rev { color: var(--amber); }
-.mark-status { position: absolute; left: 0; right: 0; top: 466px; height: 18px; margin: 0; font-size: 11px; letter-spacing: 0.03em; }
+.mark-tag { position: absolute; left: 10px; top: 4px; z-index: 3; margin: 0; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.mark-tag .mt-hint { opacity: 0; transition: opacity 0.4s ease; }
+.mark.p0 .mark-tag .mt-hint { opacity: 1; }
+.mark-status { position: absolute; left: -20px; right: -20px; top: 476px; height: 18px; margin: 0; font-size: 11px; letter-spacing: 0.03em; }
 .mark-status span { position: absolute; inset: 0; text-align: center; white-space: nowrap; color: var(--dim); opacity: 0; transition: opacity 0.22s ease; }
 .mark-status i { display: inline-block; width: 7px; height: 7px; margin: 0 5px 0 10px; border-radius: 2px; vertical-align: 0; }
 .k-h { background: var(--red); } .k-m { background: var(--amber); } .k-l { background: var(--blue); }

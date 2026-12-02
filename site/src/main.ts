@@ -1541,22 +1541,35 @@ function initMark() {
     open: $("#mk-open")!,
     ver: $("#mk-ver")!,
     rev: $("#mk-rev")!,
-    note: $("#mk-note")!,
+    stale: $("#mk-stale")!,
     bar: $$(".mk-bar i", host),
   };
-  const W = 420; // CSS px, square
+  const W = 420; // CSS px wide
+  const H = 500; // tall enough to reach the counters, so findings can fly into them
   const S = 260; // the mark's size
   const O = (W - S) / 2;
   const C = W / 2;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = W * dpr;
-  cv.height = W * dpr;
+  cv.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   // On phones the whole piece scales to fit the column.
   const fit = () => {
     const avail = host.parentElement?.clientWidth ?? W;
     host.style.setProperty("--ms", String(innerWidth >= 960 ? 1 : Math.min(1, avail / W)));
+    measure();
+  };
+  // Where the counters sit, in canvas coordinates, so findings can land on them.
+  const dest = { stale: [W * 0.625, 430], rev: [W * 0.875, 430] };
+  const measure = () => {
+    const r = cv.getBoundingClientRect();
+    if (!r.width) return;
+    const sc = W / r.width;
+    for (const k of ["stale", "rev"] as const) {
+      const b = el[k].getBoundingClientRect();
+      dest[k] = [(b.left + b.width / 2 - r.left) * sc, (b.top + b.height / 2 - r.top) * sc];
+    }
   };
   fit();
   addEventListener("resize", fit, { passive: true });
@@ -1573,18 +1586,19 @@ function initMark() {
   const WHITE: RGB = [245, 255, 220];
   const GREY: RGB = [108, 118, 137];
 
-  // Timeline, in ms: findings pile up, stale ones drop and a model writes fixes, the proof sweep, hold, release.
-  const T = { swarm: 3200, conv: 1900, sweep: 1400, hold: 3000, rel: 1100 };
+  // Timeline, in ms: findings pile up, a model writes fixes, OpenFix's proof sweep (rescan, tests, regression), hold, release.
+  const T = { swarm: 3200, conv: 2600, sweep: 1800, hold: 3000, rel: 1100 };
   const T1 = T.swarm;
+  const TR = T1;
   const T2 = T1 + T.conv;
   const T3 = T2 + T.sweep;
   const T4 = T3 + T.hold;
   const CYCLE = T4 + T.rel;
-  const STALE_MS = 1000;
-  const OUT_MS = 1500;
+  const FLASH_MS = 240; // when the proof sweep reaches a finding it can't verify, it lights up...
+  const FLY_MS = 1000; // ...then flies to its counter
 
   type Kind = "mark" | "edge" | "stale" | "bad";
-  type P = { kind: Kind; tx: number; ty: number; a: number; r: number; w: number; sev: number; d: number; s: number; ox: number; oy: number; fx: number; fy: number };
+  type P = { kind: Kind; tx: number; ty: number; a: number; r: number; w: number; sev: number; d: number; s: number; ox: number; oy: number; st: number; px: number; py: number };
   const pts: P[] = [];
   const mk = (kind: Kind, tx: number, ty: number) => {
     const roll = Math.random();
@@ -1600,8 +1614,9 @@ function initMark() {
       s: Math.pow(Math.random(), 0.8) * T.swarm * 0.8, // when it lands in the backlog
       ox: 0,
       oy: 0,
-      fx: C + (Math.random() - 0.5) * 220, // where a rejected fix drifts to
-      fy: W + 10 + Math.random() * 30,
+      st: -1, // when the proof sweep reached it
+      px: 0,
+      py: 0,
     });
   };
 
@@ -1625,23 +1640,26 @@ function initMark() {
     for (let x = STEP / 2; x < S; x += STEP)
       if (px[(Math.floor(y) * S + Math.floor(x)) * 4 + 3] > 140) marks.push([O + x + (Math.random() - 0.5), O + y + (Math.random() - 0.5)]);
   marks.forEach(([x, y]) => mk("mark", x, y));
-  // Severity clusters like real hotspots: a smooth random field over the mark, cut at 40% / 35% / 25%,
-  // with a little speckle so the patches don't look painted on.
+  // Severity clusters like real hotspots: a small-scale random field over the mark, cut at 40% / 35% / 25%,
+  // with a third of the dots fully random so it still reads as a messy backlog.
   {
     const ph = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
     const field = (x: number, y: number) =>
-      Math.sin(x * 0.055 + ph[0]) + Math.sin(y * 0.047 + ph[1]) + Math.sin((x + y) * 0.033 + ph[2]) + 0.8 * Math.sin((x - y) * 0.066 + ph[3]);
+      Math.sin(x * 0.11 + ph[0]) + Math.sin(y * 0.095 + ph[1]) + Math.sin((x + y) * 0.07 + ph[2]) + 0.8 * Math.sin((x - y) * 0.13 + ph[3]);
     const vals = pts.map((p) => field(p.tx, p.ty));
     const sorted = [...vals].sort((u, v) => u - v);
     const q40 = sorted[Math.floor(sorted.length * 0.4)];
     const q75 = sorted[Math.floor(sorted.length * 0.75)];
     pts.forEach((p, i) => {
-      p.sev = Math.random() < 0.1 ? (Math.random() * 3) | 0 : vals[i] < q40 ? 0 : vals[i] < q75 ? 1 : 2;
+      p.sev = Math.random() < 0.35 ? (Math.random() < 0.4 ? 0 : Math.random() < 0.58 ? 1 : 2) : vals[i] < q40 ? 0 : vals[i] < q75 ? 1 : 2;
     });
   }
   // Stale findings: a fresh scan can't reproduce them, so they never reach a model.
   const nStale = Math.round(marks.length * 0.06);
-  for (let i = 0; i < nStale; i++) mk("stale", O + Math.random() * S, O + Math.random() * S);
+  for (let i = 0; i < nStale; i++) {
+    const [x, y] = marks[(Math.random() * marks.length) | 0];
+    mk("stale", x - 1.5, y + 1.5);
+  }
   // Fixes that fail verification: they sit in the mark, then leave for a human to review.
   const nBad = 12;
   for (let i = 0; i < nBad; i++) {
@@ -1735,16 +1753,7 @@ function initMark() {
     host.classList.remove("p0", "p1", "p2", "p3");
     host.classList.add(`p${n}`);
   };
-  let note = "";
-  const setNote = (text: string, cls: string) => {
-    if (note === text) return;
-    note = text;
-    host.classList.toggle("note-on", !!text);
-    if (text) {
-      el.note.textContent = text;
-      el.note.className = `mark-note mono ${cls}`;
-    }
-  };
+
 
   let mx = -999;
   let my = -999;
@@ -1761,7 +1770,7 @@ function initMark() {
     // Fade the last frame instead of clearing it, so moving particles leave short trails.
     ctx.globalCompositeOperation = "destination-out";
     ctx.fillStyle = "rgba(0,0,0,0.32)";
-    ctx.fillRect(0, 0, W, W);
+    ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = "source-over";
     const sweepY = O + S * clamp((t - T2) / T.sweep) * 1.08 - 10;
     const open = [0, 0, 0];
@@ -1772,13 +1781,14 @@ function initMark() {
       let e = 0;
       let col: RGB = SEV[p.sev];
       let alpha = 1;
+      let size = 0;
       let sx: number;
       let sy: number;
       let x: number;
       let y: number;
       if (p.kind === "edge") {
-        if (t < T1 || t >= T4 + T.rel * 0.6) continue;
-        alpha = t < T2 ? clamp((t - T1) / T.conv) : t >= T4 ? 1 - clamp((t - T4) / (T.rel * 0.6)) : 1;
+        if (t < TR || t >= T4 + T.rel * 0.6) continue;
+        alpha = t < T2 ? clamp((t - TR) / T.conv) : t >= T4 ? 1 - clamp((t - T4) / (T.rel * 0.6)) : 1;
         x = p.tx;
         y = p.ty;
         col = t < T2 ? VIOLET : p.ty < sweepY || t >= T3 ? LIME : VIOLET;
@@ -1791,41 +1801,38 @@ function initMark() {
         const ang = p.a + (p.w * now) / 1000;
         const rr = (p.r + (1 - ease(inK)) * 120) * (1 + 0.07 * Math.sin(now / 900 + p.a * 3));
         sx = C + Math.cos(ang) * rr;
-        sy = C + Math.sin(ang) * rr * 0.9;
+        sy = C + Math.sin(ang) * rr * 0.86; // the swarm stays clear of the counters
         alpha = inK;
         let resolved = "";
-        if (p.kind === "stale" && t >= T1) {
-          // A fresh scan can't reproduce it: it greys out and falls away, costing nothing.
-          const u = clamp((t - T1) / STALE_MS);
-          if (t >= T4 || u >= 1) {
-            stale++;
-            continue;
-          }
-          col = mix(SEV[p.sev], GREY, clamp(u * 2.5));
-          sy += u * u * 160;
-          alpha = 1 - u;
-          resolved = "stale";
-          if (u > 0.4) stale++;
-          else open[p.sev]++;
-        } else if (t >= T1 && t < T2) {
-          e = ease(clamp(((t - T1) / T.conv - p.d) / 0.35));
+        if (t < T2) p.st = -1;
+        if (t >= T1 && t < T2) {
+          e = ease(clamp(((t - TR) / T.conv - p.d) / 0.35));
         } else if (t >= T2 && t < T4) {
           e = 1;
           const passed = p.ty < sweepY || t >= T3;
           if (!passed) col = SEV[p.sev];
-          else if (p.kind === "bad") {
-            // Not proven: it turns amber and is held for a human to review.
-            rev++;
-            resolved = "rev";
-            const u = clamp((t - T3 - 300) / OUT_MS);
-            if (t >= T3 + 300 + OUT_MS) continue;
-            col = AMBER;
-            if (u > 0) {
-              const k2 = ease(u);
-              sx = p.fx;
-              sy = p.fy;
-              e = 1 - k2;
-              alpha = 1 - u * 0.85;
+          else if (p.kind === "bad" || p.kind === "stale") {
+            // The same sweep sorts them: the rescan can't reproduce a finding (grey), or a fix
+            // isn't proven (amber). Either way it lights up and flies to its own counter.
+            if (p.st < 0) p.st = t;
+            const k = t - p.st;
+            const isBad = p.kind === "bad";
+            if (k >= FLASH_MS + FLY_MS) {
+              if (isBad) rev++;
+              else stale++;
+              continue;
+            }
+            resolved = "fly";
+            size = 3.2;
+            const c0 = isBad ? AMBER : GREY;
+            if (k < FLASH_MS) col = mix(WHITE, c0, k / FLASH_MS);
+            else {
+              const u = ease((k - FLASH_MS) / FLY_MS);
+              const d = isBad ? dest.rev : dest.stale;
+              col = isBad ? AMBER : mix(GREY, [170, 178, 192], u);
+              sx = p.tx + (d[0] - p.tx) * u;
+              sy = p.ty + (d[1] - p.ty) * u - Math.sin(u * Math.PI) * 34;
+              e = 0;
             }
           } else {
             ver++;
@@ -1835,6 +1842,10 @@ function initMark() {
         } else if (t >= T4) {
           if (p.kind === "bad") {
             rev++;
+            continue;
+          }
+          if (p.kind === "stale") {
+            stale++;
             continue;
           }
           const u = clamp((t - T4) / T.rel);
@@ -1864,7 +1875,7 @@ function initMark() {
       x += p.ox;
       y += p.oy;
       const formed = e > 0.92;
-      const size = p.kind === "edge" ? 1.3 : p.kind === "bad" && t >= T3 ? 2.8 : formed ? 2.3 : 1.7;
+      if (!size) size = p.kind === "edge" ? 1.3 : formed ? 2.3 : 1.7;
       const a = (p.kind === "edge" ? 0.5 : formed ? 0.95 : 0.8) * alpha;
       ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
@@ -1901,12 +1912,12 @@ function initMark() {
       let x = 0;
       let y = 0;
       let sc = 1;
-      if (t < T1 + T.conv * 0.5 && t >= c.s) {
+      if (t < TR + T.conv * 0.5 && t >= c.s) {
         const ang = c.a + (c.w * now) / 1000;
         const inK = ease(clamp((t - c.s) / 700));
         const ox = C + Math.cos(ang) * (128 + (1 - inK) * 60);
         const oy = C + Math.sin(ang) * (172 + (1 - inK) * 40);
-        const e = t < T1 ? 0 : ease(clamp((t - T1) / (T.conv * 0.5)));
+        const e = t < TR ? 0 : ease(clamp((t - TR) / (T.conv * 0.5)));
         x = ox + (c.tx - ox) * e;
         y = oy + (c.ty - oy) * e;
         op = inK * (1 - e);
@@ -1922,16 +1933,14 @@ function initMark() {
     setText("open", el.open, fmtN.format(openN));
     setText("ver", el.ver, fmtN.format(ver));
     setText("rev", el.rev, fmtN.format(rev));
+    setText("stale", el.stale, fmtN.format(stale));
     setW(0, open[0]);
     setW(1, open[1]);
     setW(2, open[2]);
     setW(3, stale);
     setW(4, rev);
     setW(5, ver);
-    setPhase(t < T1 || t >= T4 ? "0" : t < T2 ? "1" : t < T3 ? "2" : "3");
-    if (t >= T1 && t < T1 + STALE_MS + 600) setNote(`${nStale} not reproduced · dropped · 0 tokens`, "n-stale");
-    else if (t >= T3 + 300 && t < T4) setNote(`${nBad} held for human review`, "n-rev");
-    else setNote("", "");
+    setPhase(t < T1 || t >= T4 ? "0" : t < T2 ? "1" : t < T3 + 600 ? "2" : "3");
   };
 
   if (reduced) {
@@ -1940,7 +1949,7 @@ function initMark() {
   }
   let visible = false;
   new IntersectionObserver((es) => es.forEach((en) => (visible = en.isIntersecting))).observe(host);
-  let t = 0;
+  let t = T.swarm - 1500; // first visit: reach the mark quickly, later loops use the full timing
   let clock = 0;
   let last = performance.now();
   const frame = (now: number) => {
