@@ -1625,6 +1625,20 @@ function initMark() {
     for (let x = STEP / 2; x < S; x += STEP)
       if (px[(Math.floor(y) * S + Math.floor(x)) * 4 + 3] > 140) marks.push([O + x + (Math.random() - 0.5), O + y + (Math.random() - 0.5)]);
   marks.forEach(([x, y]) => mk("mark", x, y));
+  // Severity clusters like real hotspots: a smooth random field over the mark, cut at 40% / 35% / 25%,
+  // with a little speckle so the patches don't look painted on.
+  {
+    const ph = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
+    const field = (x: number, y: number) =>
+      Math.sin(x * 0.055 + ph[0]) + Math.sin(y * 0.047 + ph[1]) + Math.sin((x + y) * 0.033 + ph[2]) + 0.8 * Math.sin((x - y) * 0.066 + ph[3]);
+    const vals = pts.map((p) => field(p.tx, p.ty));
+    const sorted = [...vals].sort((u, v) => u - v);
+    const q40 = sorted[Math.floor(sorted.length * 0.4)];
+    const q75 = sorted[Math.floor(sorted.length * 0.75)];
+    pts.forEach((p, i) => {
+      p.sev = Math.random() < 0.1 ? (Math.random() * 3) | 0 : vals[i] < q40 ? 0 : vals[i] < q75 ? 1 : 2;
+    });
+  }
   // Stale findings: a fresh scan can't reproduce them, so they never reach a model.
   const nStale = Math.round(marks.length * 0.06);
   for (let i = 0; i < nStale; i++) mk("stale", O + Math.random() * S, O + Math.random() * S);
@@ -1800,7 +1814,7 @@ function initMark() {
           const passed = p.ty < sweepY || t >= T3;
           if (!passed) col = SEV[p.sev];
           else if (p.kind === "bad") {
-            // Verification failed: it turns amber and leaves the mark for a human.
+            // Not proven: it turns amber and is held for a human to review.
             rev++;
             resolved = "rev";
             const u = clamp((t - T3 - 300) / OUT_MS);
@@ -1916,7 +1930,7 @@ function initMark() {
     setW(5, ver);
     setPhase(t < T1 || t >= T4 ? "0" : t < T2 ? "1" : t < T3 ? "2" : "3");
     if (t >= T1 && t < T1 + STALE_MS + 600) setNote(`${nStale} not reproduced · dropped · 0 tokens`, "n-stale");
-    else if (t >= T3 + 300 && t < T4) setNote(`${nBad} fixes failed a check · sent for review`, "n-rev");
+    else if (t >= T3 + 300 && t < T4) setNote(`${nBad} held for human review`, "n-rev");
     else setNote("", "");
   };
 
