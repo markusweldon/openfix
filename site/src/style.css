@@ -1058,7 +1058,7 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
 .mark.p3 .mark-glow { opacity: 1; }
 .mark-tile { position: absolute; left: 80px; top: 80px; width: 260px; height: 260px; border-radius: 70px; background: linear-gradient(150deg, rgba(198, 244, 50, 0.09), transparent 55%), rgba(15, 20, 31, 0.6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 40px 90px -30px rgba(0, 0, 0, 0.9); opacity: 0; transform: scale(0.96); transition: opacity 0.9s ease, transform 0.9s ease; }
 .mark.p2 .mark-tile, .mark.p3 .mark-tile { opacity: 1; transform: none; }
-.mark-count { position: absolute; left: 0; right: 0; top: 422px; display: flex; justify-content: center; gap: 22px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.mark-count { position: absolute; left: -20px; right: -20px; top: 422px; display: flex; justify-content: center; gap: 16px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 .mark-count b { display: inline-block; min-width: 3ch; text-align: right; margin-right: 5px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; vertical-align: -2px; }
 .mc-open b { color: var(--red); }
 .mc-ver b { color: var(--lime); }
