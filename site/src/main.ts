@@ -1573,13 +1573,13 @@ function initMark() {
   const GREY: RGB = [108, 118, 137];
 
   // Timeline, in ms: findings pile up, stale ones drop and a model writes fixes, the proof sweep, hold, release.
-  const T = { swarm: 3200, conv: 2400, sweep: 1400, hold: 3000, rel: 1100 };
+  const T = { swarm: 3200, conv: 3000, sweep: 1400, hold: 3000, rel: 1100 };
   const T1 = T.swarm;
   const T2 = T1 + T.conv;
   const T3 = T2 + T.sweep;
   const T4 = T3 + T.hold;
   const CYCLE = T4 + T.rel;
-  const STALE_MS = 1000;
+  const STALE_MS = 1700;
   const OUT_MS = 1500;
 
   type Kind = "mark" | "edge" | "stale" | "bad";
@@ -1624,18 +1624,18 @@ function initMark() {
     for (let x = STEP / 2; x < S; x += STEP)
       if (px[(Math.floor(y) * S + Math.floor(x)) * 4 + 3] > 140) marks.push([O + x + (Math.random() - 0.5), O + y + (Math.random() - 0.5)]);
   marks.forEach(([x, y]) => mk("mark", x, y));
-  // Severity clusters like real hotspots: a smooth random field over the mark, cut at 40% / 35% / 25%,
-  // with a little speckle so the patches don't look painted on.
+  // Severity clusters like real hotspots: a small-scale random field over the mark, cut at 40% / 35% / 25%,
+  // with a third of the dots fully random so it still reads as a messy backlog.
   {
     const ph = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
     const field = (x: number, y: number) =>
-      Math.sin(x * 0.055 + ph[0]) + Math.sin(y * 0.047 + ph[1]) + Math.sin((x + y) * 0.033 + ph[2]) + 0.8 * Math.sin((x - y) * 0.066 + ph[3]);
+      Math.sin(x * 0.11 + ph[0]) + Math.sin(y * 0.095 + ph[1]) + Math.sin((x + y) * 0.07 + ph[2]) + 0.8 * Math.sin((x - y) * 0.13 + ph[3]);
     const vals = pts.map((p) => field(p.tx, p.ty));
     const sorted = [...vals].sort((u, v) => u - v);
     const q40 = sorted[Math.floor(sorted.length * 0.4)];
     const q75 = sorted[Math.floor(sorted.length * 0.75)];
     pts.forEach((p, i) => {
-      p.sev = Math.random() < 0.1 ? (Math.random() * 3) | 0 : vals[i] < q40 ? 0 : vals[i] < q75 ? 1 : 2;
+      p.sev = Math.random() < 0.35 ? (Math.random() < 0.4 ? 0 : Math.random() < 0.58 ? 1 : 2) : vals[i] < q40 ? 0 : vals[i] < q75 ? 1 : 2;
     });
   }
   // Stale findings: a fresh scan can't reproduce them, so they never reach a model.
@@ -1735,7 +1735,7 @@ function initMark() {
     host.classList.add(`p${n}`);
   };
   // The status line carries the run's two honest moments too, so there's no extra row of text.
-  $("#ms-stale")!.textContent = `${nStale} not reproduced · dropped · 0 tokens`;
+  $("#ms-stale")!.textContent = `${nStale} stale · already gone on rescan · skipped, 0 tokens`;
   const done = $("#ms-done")!;
   done.textContent = "proven fixes ship · ";
   done.append(Object.assign(document.createElement("b"), { textContent: `${nBad} held for human review` }));
@@ -1795,8 +1795,8 @@ function initMark() {
             stale++;
             continue;
           }
-          col = mix(SEV[p.sev], GREY, clamp(u * 2.5));
-          sy += u * u * 160;
+          col = mix(SEV[p.sev], GREY, clamp(u * 4));
+          sy += u * u * 130;
           alpha = 1 - u;
           resolved = "stale";
           if (u > 0.4) stale++;
@@ -1858,7 +1858,7 @@ function initMark() {
       x += p.ox;
       y += p.oy;
       const formed = e > 0.92;
-      const size = p.kind === "edge" ? 1.3 : p.kind === "bad" && t >= T3 ? 2.8 : formed ? 2.3 : 1.7;
+      const size = p.kind === "edge" ? 1.3 : (p.kind === "bad" && t >= T3) || (p.kind === "stale" && t >= T1) ? 2.6 : formed ? 2.3 : 1.7;
       const a = (p.kind === "edge" ? 0.5 : formed ? 0.95 : 0.8) * alpha;
       ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
