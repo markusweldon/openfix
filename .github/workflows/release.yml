@@ -75,3 +75,21 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
       - run: npm publish --access public
+
+  action-tag:
+    # Moves the floating major tag (v0, v1, ...) to this release, so docs can say `uses: markusweldon/openfix@v0`
+    # and never go stale. Exact tags (vX.Y.Z) stay put for anyone who pins.
+    needs: build
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point the major tag at this release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          major="${TAG%%.*}"
+          git tag -f "$major" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$major"

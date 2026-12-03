@@ -1655,7 +1655,7 @@ function initMark() {
     });
   }
   // Stale findings: a fresh scan can't reproduce them, so they never reach a model.
-  const nStale = Math.round(marks.length * 0.06);
+  const nStale = Math.round(marks.length * 0.02);
   for (let i = 0; i < nStale; i++) {
     const [x, y] = marks[(Math.random() * marks.length) | 0];
     mk("stale", x - 1.5, y + 1.5);
@@ -1966,19 +1966,30 @@ function initMark() {
 }
 initMark();
 
-/* ---------------- version: read from the repo, so the badge follows releases ---------------- */
+/* ---------------- version: follow the latest GitHub release, so nothing on the page goes stale ---------------- */
 (async () => {
+  const fromRelease = async () => {
+    const res = await fetch("https://api.github.com/repos/markusweldon/openfix/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+    if (!res.ok) return null;
+    return ((await res.json()).tag_name as string | undefined)?.match(/^v?(\d+)\.(\d+)\.(\d+)$/) ?? null;
+  };
+  const fromSource = async () => {
+    const res = await fetch("https://raw.githubusercontent.com/markusweldon/openfix/main/src/openfix/__init__.py");
+    if (!res.ok) return null;
+    return (await res.text()).match(/__version__\s*=\s*["'](\d+)\.(\d+)\.(\d+)["']/);
+  };
   try {
-    const res = await fetch("https://raw.githubusercontent.com/markusweldon/openfix/main/src/openfix/__init__.py", { cache: "no-store" });
-    if (!res.ok) return;
-    const v = (await res.text()).match(/__version__\s*=\s*["'](\d+)\.(\d+)\.(\d+)["']/);
+    const v = (await fromRelease().catch(() => null)) ?? (await fromSource());
     if (!v) return;
-    const badge = $("#ver");
-    if (badge) badge.textContent = `v${v[1]}.${v[2]}`;
     const full = `v${v[1]}.${v[2]}.${v[3]}`;
-    for (const el of $$("[data-ver-full]")) el.textContent = el.textContent!.replace(/v\d+\.\d+\.\d+/, full);
-    for (const b of $$<HTMLButtonElement>(".copy[data-copy*='markusweldon/openfix@v']")) b.dataset.copy = b.dataset.copy!.replace(/v\d+\.\d+\.\d+/, full);
+    const short = `v${v[1]}.${v[2]}`;
+    for (const el of $$("[data-ver]")) {
+      const isShort = el.dataset.ver === "short";
+      const re = isShort ? /v\d+\.\d+(?!\.\d)/ : /v\d+\.\d+\.\d+/;
+      if (el.dataset.copy) el.dataset.copy = el.dataset.copy.replace(/v\d+\.\d+\.\d+/, full);
+      else el.textContent = el.textContent!.replace(re, isShort ? short : full);
+    }
   } catch {
-    /* offline: keep the version baked into the page */
+    /* offline: keep the version stamped in at build time */
   }
 })();
