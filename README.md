@@ -219,7 +219,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install semgrep && semgrep scan --config p/default --sarif -o semgrep.sarif || true
-      - uses: markusweldon/openfix@v0.4.1
+      - uses: markusweldon/openfix@v0   # the latest 0.x release; pin @vX.Y.Z or a commit SHA if you prefer
         with:
           reports: semgrep.sarif
           model: anthropic:claude-opus-5-5

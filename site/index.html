@@ -81,7 +81,7 @@
         </div>
         <div class="wrap hero-in">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="pill pill-lime" id="ver">v0.4</span> <span class="eb">Open source</span> · <span class="eb">Vendor-neutral</span> · <span class="eb">Model-agnostic</span></p>
+            <p class="eyebrow"><span class="pill pill-lime" data-ver="short">v%OPENFIX_VERSION_SHORT%</span> <span class="eb">Open source</span> · <span class="eb">Vendor-neutral</span> · <span class="eb">Model-agnostic</span></p>
             <h1 id="hero-title">
               Scanner findings in.<br />
               <span class="lime">Verified fixes out.</span>
@@ -101,12 +101,12 @@
               <div class="install-cmd" data-panel="pip"><span class="prompt">$</span> <code>pip install "openfix-cli[all]"</code><button class="copy" data-copy='pip install "openfix-cli[all]"' aria-label="Copy command">Copy</button></div>
               <div class="install-cmd" data-panel="uv" hidden><span class="prompt">$</span> <code>uv tool install "openfix-cli[all]"</code><button class="copy" data-copy='uv tool install "openfix-cli[all]"' aria-label="Copy command">Copy</button></div>
               <div class="install-cmd" data-panel="npx" hidden><span class="prompt">$</span> <code>npx openfix-cli --help</code><button class="copy" data-copy="npx openfix-cli --help" aria-label="Copy command">Copy</button></div>
-              <div class="install-cmd" data-panel="action" hidden><span class="prompt">-</span> <code data-ver-full>uses: markusweldon/openfix@v0.4.1</code><button class="copy" data-copy="uses: markusweldon/openfix@v0.4.1" aria-label="Copy line">Copy</button></div>
+              <div class="install-cmd" data-panel="action" hidden><span class="prompt">-</span> <code data-ver="full">uses: markusweldon/openfix@v%OPENFIX_VERSION%</code><button class="copy" data-ver="full" data-copy="uses: markusweldon/openfix@v%OPENFIX_VERSION%" aria-label="Copy line">Copy</button></div>
             </div>
 
             <div class="cta">
               <a class="btn btn-lime" href="#how">See it work</a>
-              <a class="btn btn-ghost" href="https://github.com/markusweldon/openfix">Star on GitHub</a>
+              <a class="btn btn-ghost" href="https://github.com/markusweldon/openfix">View on GitHub</a>
             </div>
           </div>
 
@@ -758,7 +758,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install semgrep &amp;&amp; semgrep scan --config p/default --sarif -o semgrep.sarif || true
-      - uses: markusweldon/openfix@v0.4.1
+      - uses: markusweldon/openfix@<span data-ver="full">v%OPENFIX_VERSION%</span>
         with:
           reports: semgrep.sarif
           model: anthropic:claude-opus-5-5
@@ -803,7 +803,7 @@ jobs:
           <div class="install-cmd final-cmd"><span class="prompt">$</span> <code>pip install "openfix-cli[all]"</code><button class="copy" data-copy='pip install "openfix-cli[all]"' aria-label="Copy command">Copy</button></div>
           <div class="cta center">
             <a class="btn btn-lime" href="https://github.com/markusweldon/openfix#quick-start">Quick start</a>
-            <a class="btn btn-ghost" href="https://github.com/markusweldon/openfix">Star on GitHub</a>
+            <a class="btn btn-ghost" href="https://github.com/markusweldon/openfix">View on GitHub</a>
           </div>
           <div class="follow">
             <p class="follow-t"><b>Follow along.</b> New releases and OpenFix Bench results land on GitHub first.</p>
