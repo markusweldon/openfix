@@ -39,3 +39,4 @@ converts any supported report into it.
 | `location` | for code findings | `path` relative to the project directory |
 | `package` | for dependency findings | `fixed_versions` enables deterministic upgrades |
 | `id` | no | derived from tool, rule and location when omitted |
+| `signals` | no | triage evidence the scanner reported (reachability, taint path, exploit maturity, EPSS, ...). Filled in by the importers; see [`design/scanner-signals.md`](design/scanner-signals.md) |

@@ -343,4 +343,6 @@ def render_finding(f: Finding) -> str:
         data["package"] = f.package.model_dump(exclude_none=True)
     if f.help_uri:
         data["help"] = f.help_uri
+    if f.signals.taint_path:  # the scanner's own source-to-sink path: where to look first
+        data["taint_path"] = [s.model_dump(exclude_none=True) for s in f.signals.taint_path[:20]]
     return json.dumps(data, indent=2)
