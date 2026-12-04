@@ -192,8 +192,9 @@ real bugs, and above all how often a proposed false positive was actually real (
 
 ## Rollout
 
-1. **Signals and tier 0** (no model, free): keep taint paths, reachability, PoC/KEV/EPSS signals; test-only and
-   dev-only heuristics; the new policy match keys and priority ordering; receipt section.
+1. **Signals and tier 0** (no model, free): keep taint paths, reachability, PoC/KEV/EPSS signals ✅; test-only,
+   dev-only and never-imported checks ✅; the new policy match keys and priority ordering ✅; KEV and EPSS for
+   every CVE from CVErdict (next); receipt section.
 2. **Tier 1 exploit tests**, reused as regression tests.
 3. **Tier 2 evidence reasoning and tier 3 guard removal**, second provider, SARIF suppressions.
 4. **Decision memory** (expiring verdicts), **exposure**, **fix the class**.

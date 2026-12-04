@@ -41,6 +41,64 @@ Every `match` field is optional, and all given fields must match:
 | `cwe` | any of these CWE ids |
 | `path` | glob on the finding's file (or dependency manifest); `**` spans directories |
 
+#### Triage signals
+
+These match the evidence a finding carries: what the scanner reported (see
+[`design/scanner-signals.md`](design/scanner-signals.md)) plus OpenFix's own free checks (below). **A signal nobody
+could establish matches neither `true` nor `false`**: `reachable: false` only matches findings a scanner actually
+reported as unreachable, never ones it didn't analyse.
+
+| Field | Matches |
+|---|---|
+| `reachable` | `true`: a scanner found a path to the vulnerable code. `false`: it found none |
+| `imported` | `false`: a direct dependency the project's code never refers to (npm, Go) |
+| `scope` | `runtime`, `development` (dev-only dependencies) |
+| `relationship` | `direct`, `transitive` |
+| `file_class` | `test`, `example`, `docs`, `generated`, `library` (vendored), `source` |
+| `exploit` | `mature`, `poc`, `none`: exploit maturity reported by the scanner |
+| `min_epss` | EPSS exploit probability at least this (0–1) |
+| `malicious` | `true`: a known malicious package |
+| `suppressed` | `true`: already suppressed (`nosemgrep`, a SARIF suppression, a Snyk ignore) |
+
+```yaml
+rules:
+  - name: test and example code goes to a human
+    match: { category: [sast], file_class: [test, example, docs] }
+    action: propose
+  - name: no path to it, so no PR without a person
+    match: { reachable: false }
+    action: propose
+  - name: likely to be exploited
+    match: { min_epss: 0.1 }
+    action: autofix
+```
+
+Signals inform what happens; they never dismiss a finding on their own. Use `skip` with care: unreachable code can
+become reachable in the next commit.
+
+### Free checks (tier 0)
+
+Before the policy runs, OpenFix fills in signals the scanner left unknown, with no model and no network. A value
+the scanner reported always wins.
+
+| Check | How |
+|---|---|
+| File class | From the path alone: test directories and files (`tests/`, `*_test.go`, `*.spec.ts`, ...), `examples/`, `docs/` and Markdown, generated files (`dist/`, `*.min.js`, `*_pb2.py`, ...), vendored code (`vendor/`, `third_party/`) |
+| Dev-only dependency | npm: `package-lock.json` (covers transitive dependencies), else `package.json`. Python: `requirements*.txt` files with dev, test, lint or docs in the name, `pyproject.toml` optional groups and dependency groups, Poetry groups |
+| Never imported | npm and Go, direct dependencies only: no tracked file in the project refers to the package (imports, requires, config files, package.json scripts). It errs towards "imported" |
+
+### Order
+
+`plan` and `fix` work through findings most urgent first, so budgets go to what matters:
+
+1. Malicious packages and vulnerabilities exploited in the wild.
+2. Findings with a public exploit or PoC.
+3. Everything else.
+4. Last: unreachable, never imported, dev-only, or only in test, example, docs, generated or vendored files.
+
+Within each group: severity, then reachable before unknown, then EPSS, then the scanner's own priority score.
+`openfix plan` shows the reasons in its `priority` column, and the run summary and receipts record them.
+
 ### Built-in defaults
 
 1. `secrets` → **skip**. A leaked credential must be rotated, and deleting it from code doesn't revoke it.

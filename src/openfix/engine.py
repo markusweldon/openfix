@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import providers
+from . import providers, triage
 from .agent import Workspace, run_agent
 from .console import finding_line, result_line
 from .deps import try_bump
@@ -69,6 +69,8 @@ class Outcome:
         return {
             "id": self.finding.id,
             "label": self.finding.short(),
+            "priority": triage.priority_reasons(self.finding),
+            "signals": self.finding.signals.known(),
             "action": self.decision.action.value,
             "rule": self.decision.rule,
             "status": self.status,
@@ -139,8 +141,9 @@ class Engine:
         return p[len(prefix) :] if p.startswith(prefix) else "../" * len(Path(self.subdir).parts) + p
 
     def plan(self, findings: list[Finding]) -> list[tuple[Finding, Decision]]:
-        ordered = sorted(findings, key=lambda f: (-f.severity.rank, f.tool, f.rule_id))
-        return [(f, self.policy.decide(f)) for f in ordered]
+        """Tier 0 triage (free, no model), then the policy decision, most urgent first."""
+        triage.enrich(findings, self.project)
+        return [(f, self.policy.decide(f)) for f in triage.order(findings)]
 
     # ---------------------------------------------------------------- run
 

@@ -479,7 +479,7 @@ def parse_snyk(doc: Any) -> list[Finding]:
                     package=Package(
                         name=v.get("packageName") or v.get("moduleName") or v.get("name"),
                         version=v.get("version"),
-                        ecosystem=eco,
+                        ecosystem=eco or v.get("packageManager"),
                         fixed_versions=fixed,
                         manifest=_rel(manifest),
                     ),
