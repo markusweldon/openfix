@@ -150,7 +150,8 @@ Source: [gitleaks `report/finding.go`](https://github.com/gitleaks/gitleaks/blob
 | `scanner_confidence` | `high` / `medium` / `low` | SARIF `precision`, Semgrep `metadata.confidence` |
 | `dependency_scope` | `runtime` / `development` / `unknown` | Dependabot |
 | `dependency_relationship` | `direct` / `transitive` / `unknown` | Dependabot, Semgrep `sca_info`, Snyk `from` |
-| `file_class` | `source` / `test` / `generated` / `library` / `docs` | GitHub classifications, tier 0 paths (`docs` from paths only) |
+| `file_class` | `source` / `test` / `example` / `docs` / `generated` / `library` | GitHub classifications, tier 0 paths |
+| `imported` | bool: a direct dependency the project's code refers to | tier 0 (npm, Go) |
 | `fix_status` | `available` / `no_fix` / `unknown` | Trivy `Status`, Snyk `fixedIn`, OSV ranges, Dependabot patched version |
 | `secret_validity` | `valid` / `invalid` / `unknown` | Semgrep `validation_state` |
 | `malicious` | bool | Snyk |
@@ -173,4 +174,6 @@ inform priority and seed tests, but never dismiss a finding on their own.
    (`tests/fixtures/snyk`, Apache-2.0); the others against payloads shaped after each vendor's published schema.
    The taint path is also shown to the fix agent.
 2. Join CVErdict data (KEV, EPSS, PoC) by CVE.
-3. Tier 0 checks, the new policy match keys (`reachable`, `exploited`, `exposure`, ...) and priority ordering.
+3. ✅ Tier 0 checks (file class, dev-only, never imported), the new policy match keys and priority ordering.
+   See [`../policy.md`](../policy.md#triage-signals). `exploited`, `exposure` and `proven` follow once something
+   fills them in.

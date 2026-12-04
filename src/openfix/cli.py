@@ -15,6 +15,7 @@ from .policy import EXAMPLE_POLICY, load_policy
 from .providers import ProviderError, describe_providers
 from .receipt import verify_receipt
 from .sandbox import SandboxUnavailable
+from .triage import priority_reasons
 
 
 def _rel(p: Path) -> str:
@@ -66,12 +67,14 @@ def cmd_plan(a: argparse.Namespace) -> int:
     engine = Engine(Path(a.repo), policy, Options(), path, log=lambda _m: None)
     rows = []
     for f, d in engine.plan(findings):
-        rows.append([f.id, d.action.value, f.severity.value, f.short()[:70], d.rule[:48]])
+        rows.append(
+            [f.id, d.action.value, f.severity.value, f.short()[:70], d.rule[:48], ", ".join(priority_reasons(f))[:60]]
+        )
     print(
         f"policy: {path or 'built-in defaults'}   author: {policy.models.author}"
         f"   reviewer: {policy.models.reviewer or '-'}   require: {', '.join(policy.verify.require)}\n"
     )
-    print(_table(rows, ["id", "action", "severity", "finding", "rule"]))
+    print(_table(rows, ["id", "action", "severity", "finding", "rule", "priority"]))
     counts: dict[str, int] = {}
     for r in rows:
         counts[r[1]] = counts.get(r[1], 0) + 1

@@ -54,7 +54,7 @@ ExploitMaturity = Literal["mature", "poc", "none", "unknown"]
 Confidence = Literal["high", "medium", "low"]
 DependencyScope = Literal["runtime", "development", "unknown"]
 DependencyRelationship = Literal["direct", "transitive", "unknown"]
-FileClass = Literal["source", "test", "generated", "library", "docs"]
+FileClass = Literal["source", "test", "example", "docs", "generated", "library"]
 FixStatus = Literal["available", "no_fix", "unknown"]
 SecretValidity = Literal["valid", "invalid", "unknown"]
 
@@ -95,6 +95,7 @@ class Signals(BaseModel):
     scanner_confidence: Confidence | None = None
     dependency_scope: DependencyScope = "unknown"
     dependency_relationship: DependencyRelationship = "unknown"
+    imported: bool | None = None  # a direct dependency the project's own code refers to (OpenFix tier 0)
     file_class: FileClass | None = None
     fix_status: FixStatus = "unknown"
     secret_validity: SecretValidity = "unknown"  # noqa: S105 - a status word, not a secret

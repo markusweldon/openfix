@@ -73,14 +73,15 @@ def summary_markdown(outcomes: list[dict[str, Any]], meta: dict[str, Any]) -> st
         f"Repository `{meta['repo']}` at `{meta['base_commit'][:12]}` · author `{meta['author']}`"
         + (f" · reviewer `{meta['reviewer']}`" if meta.get("reviewer") else ""),
         "",
-        "| Finding | Action | Result | Checks | Cost | PR |",
-        "|---|---|---|---|---|---|",
+        "| Finding | Priority | Action | Result | Checks | Cost | PR |",
+        "|---|---|---|---|---|---|---|",
     ]
     for o in outcomes:
         checks = " ".join(f"{ICON.get(c['status'], '')}{c['name']}" for c in o.get("checks", []))
         cost = f"${o['cost_usd']:.2f}" if o.get("cost_usd") is not None else "-"
         lines.append(
-            f"| {o['label']} | {o['action']} | **{o['status']}** {o.get('detail') or ''} | {checks} | "
+            f"| {o['label']} | {', '.join(o.get('priority') or []) or '-'} | {o['action']} | "
+            f"**{o['status']}** {o.get('detail') or ''} | {checks} | "
             f"{cost} | {o.get('pr_url') or ''} |"
         )
     totals = meta.get("totals", {})

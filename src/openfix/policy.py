@@ -16,7 +16,14 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from .findings import Category, Finding, Severity
+from .findings import (
+    Category,
+    DependencyRelationship,
+    DependencyScope,
+    FileClass,
+    Finding,
+    Severity,
+)
 
 POLICY_FILENAMES = ("openfix.yaml", "openfix.yml", ".openfix.yaml", ".github/openfix.yaml")
 
@@ -39,6 +46,16 @@ class Match(Strict):
     min_severity: Severity | None = None
     cwe: list[str] | None = None
     path: list[str] | None = None  # glob on finding location
+    # Triage signals. A signal the scanner (or OpenFix) couldn't establish matches neither true nor false.
+    reachable: bool | None = None
+    imported: bool | None = None  # direct dependency referred to by the project's code
+    scope: list[DependencyScope] | None = None  # runtime, development
+    relationship: list[DependencyRelationship] | None = None  # direct, transitive
+    file_class: list[FileClass] | None = None  # source, test, example, docs, generated, library
+    exploit: list[Literal["mature", "poc", "none"]] | None = None
+    min_epss: float | None = Field(default=None, ge=0, le=1)  # exploit probability, 0-1
+    malicious: bool | None = None
+    suppressed: bool | None = None
 
     def matches(self, f: Finding) -> bool:
         if self.tool and f.tool.lower() not in {t.lower() for t in self.tool}:
@@ -57,7 +74,27 @@ class Match(Strict):
             target = (f.location.path if f.location else None) or (f.package.manifest if f.package else None)
             if not target or not any(glob_match(p, target) for p in self.path):
                 return False
-        return True
+        return self._signals_match(f)
+
+    def _signals_match(self, f: Finding) -> bool:
+        s = f.signals
+        if self.reachable is not None and s.reachability != ("reachable" if self.reachable else "unreachable"):
+            return False
+        if self.imported is not None and s.imported is not self.imported:
+            return False
+        if self.scope and s.dependency_scope not in self.scope:
+            return False
+        if self.relationship and s.dependency_relationship not in self.relationship:
+            return False
+        if self.file_class and s.file_class not in self.file_class:
+            return False
+        if self.exploit and s.exploit_maturity not in self.exploit:
+            return False
+        if self.min_epss is not None and (s.epss is None or s.epss.probability < self.min_epss):
+            return False
+        if self.malicious is not None and s.malicious is not self.malicious:
+            return False
+        return self.suppressed is None or s.suppressed is self.suppressed
 
 
 class Rule(Strict):
@@ -276,6 +313,11 @@ rules:                           # first match wins
   - name: code findings
     match: { category: [sast], min_severity: low }
     action: autofix
+  # Triage signals can be matched too (see docs/policy.md), for example:
+  # - match: { file_class: [test, example, docs] }      # code that only exists in tests or examples
+  #   action: propose
+  # - match: { category: [sast], reachable: false }     # the scanner found no path to it
+  #   action: propose
 
 guards:
   max_files_changed: 4
