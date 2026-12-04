@@ -8,6 +8,9 @@ working tree is never modified. Then:
 1. **Baseline.** The scanner runs on the original code. If it doesn't reproduce the finding and `rescan` is required,
    the finding is marked `not_reproduced` and **no model is called**. The test suite runs on the original code to
    record whether it was already failing.
+   With [exploit tests](policy.md#exploit-tests-tier-1) on, a model first tries to write a test that proves a code
+   finding on the original code. A proven test is handed to the fix as its regression test, which the fix may not
+   change.
 2. **Fix.** A direct dependency upgrade is applied deterministically when possible. Otherwise the agent works through
    a small set of tools: `list_files`, `read_file`, `search`, `edit_file`, `write_file`, `run_tests`, `rescan`,
    `submit` and `give_up`.
@@ -36,6 +39,8 @@ finding is still recognized after code around it changes.
     receipt.json      # in-toto Statement v1, subject = sha256(patch.diff)
     pr-body.md        # the pull request description
     agent-log.json    # every tool call (arguments truncated), refusals, token usage
+    exploit-log.json  # the exploit stage's tool calls, when tier 1 ran
+    exploit/          # the exploit test that proved the finding, when one did
 ```
 
 ## Receipt format
@@ -53,10 +58,19 @@ finding is still recognized after code around it changes.
     "patch": { "sha256": "36cd2f68...", "files": [{ "path": "src/files.js", "added": 5, "removed": 2 }] },
     "fixer": "agent",
     "author": { "model": "anthropic:claude-opus-5-5", "turns": 9, "usage": { "...": "..." }, "cost_usd": 0.41 },
+    "triage": {
+      "verdict": "proven_exploitable",
+      "exploit": { "test": "test/files.exploit.test.js", "attack": "GET /files?name=../../etc/passwd", "...": "..." },
+      "confirmed_by_fix": true
+    },
     "checks": [{ "name": "rescan", "status": "passed", "detail": "...", "evidence": { "...": "..." } }]
   }
 }
 ```
+
+`triage` is present when tier 1 ran. `verdict` is `proven_exploitable` or `needs_review`; `exploit` records the
+model, turns, cost, the test and OpenFix's own check of it (`evidence`, `reason`); `confirmed_by_fix` is true when
+the fix made that same test pass; `policy` appears when the proof changed the policy decision.
 
 Evidence includes the commands that were run, their exit codes and durations, and the tail of their output, with
 credentials redacted.

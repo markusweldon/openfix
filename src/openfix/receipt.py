@@ -123,6 +123,7 @@ def make_receipt(
     summary: str,
     fixer: str,
     policy_digest: str | None,
+    triage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "openfix_version": __version__,
@@ -139,5 +140,6 @@ def make_receipt(
         "fixer": fixer,  # "agent" or "deterministic"
         "author": author,
         "summary": summary,
+        "triage": triage,
         "checks": checks,
     }

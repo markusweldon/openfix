@@ -57,6 +57,7 @@ class Match(Strict):
     malicious: bool | None = None
     suppressed: bool | None = None
     exploited: bool | None = None  # exploited in the wild (CISA KEV, EU KEV, CIRCL, ...); via CVErdict
+    proven: bool | None = None  # an OpenFix exploit test demonstrated it (decided again after tier 1)
 
     def matches(self, f: Finding) -> bool:
         if self.tool and f.tool.lower() not in {t.lower() for t in self.tool}:
@@ -96,6 +97,8 @@ class Match(Strict):
         if self.malicious is not None and s.malicious is not self.malicious:
             return False
         if self.exploited is not None and s.known_exploited is not self.exploited:
+            return False
+        if self.proven is not None and s.proven is not self.proven:
             return False
         return self.suppressed is None or s.suppressed is self.suppressed
 
@@ -161,6 +164,11 @@ class Triage(Strict):
     # Exploited-in-the-wild, exploit and EPSS evidence for every CVE from CVErdict's open data. Never sends a CVE ID.
     cverdict: bool = True
     cverdict_url: str = "https://raw.githubusercontent.com/markusweldon/cverdict/data/v1"
+    # Tier 1: before fixing a code finding, try to prove it with an exploit test that then becomes the regression test.
+    exploit_tests: bool = False
+    model: str | None = None  # provider:model for the exploit stage; defaults to the fix author
+    max_turns: int = 15
+    max_usd: float | None = 0.75
 
 
 class PullRequests(Strict):
@@ -186,6 +194,11 @@ DEFAULT_RULES: list[dict[str, Any]] = [
     {
         "name": "security-sensitive code is reviewed before a PR",
         "match": {"path": ["**/auth/**", "**/crypto/**", "**/*crypt*", "**/iam/**", "**/payment*/**"]},
+        "action": "propose",
+    },
+    {
+        "name": "code only in tests, examples or docs goes to a human",
+        "match": {"category": ["sast"], "file_class": ["test", "example", "docs"]},
         "action": "propose",
     },
     {"name": "dependency upgrades", "match": {"category": ["sca"]}, "action": "autofix"},
@@ -317,6 +330,9 @@ rules:                           # first match wins
   - name: security-sensitive code is reviewed before a PR
     match: { path: ["**/auth/**", "**/crypto/**", "**/payment*/**"] }
     action: propose
+  - name: code only in tests, examples or docs goes to a human
+    match: { category: [sast], file_class: [test, example, docs] }
+    action: propose
   - name: dependency upgrades
     match: { category: [sca] }
     action: autofix
@@ -329,6 +345,8 @@ rules:                           # first match wins
   # - match: { category: [sast], reachable: false }     # the scanner found no path to it
   #   action: propose
   # - match: { exploited: true }                        # CISA KEV and other exploited-in-the-wild lists
+  #   action: autofix
+  # - match: { proven: true }                           # an exploit test proved it (needs triage.exploit_tests)
   #   action: autofix
 
 guards:
@@ -360,6 +378,7 @@ sandbox:
 
 triage:
   cverdict: true                      # exploited / exploit / EPSS evidence per CVE; sends no CVE IDs (--offline: off)
+  exploit_tests: false                # prove code findings with an exploit test first; it becomes the regression test
 
 pull_requests:
   draft: true

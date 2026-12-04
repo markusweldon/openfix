@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..pricing import cost_usd
-from ..providers import Provider, ProviderError, ToolResult, Usage
+from ..providers import Provider, ProviderError, ToolResult, ToolSpec, Usage
 from .prompts import SYSTEM, task_prompt
 from .tools import TOOLS, Workspace, render_finding
 
@@ -32,6 +32,12 @@ def policy_notes(ws: Workspace) -> str:
         f"- Protected paths you cannot modify: {', '.join(g.protected_paths) or 'none'}.",
         "- New dependencies are " + ("allowed if necessary." if g.allow_new_dependencies else "NOT allowed."),
     ]
+    if ws.locked:
+        test = sorted(ws.locked)[0]
+        lines.append(
+            f"- {test} is an exploit test that FAILS on the current code because the attack succeeds. Your fix must "
+            "make it pass. You cannot modify it; it is your regression test (no need to write another)."
+        )
     if ws.finding.package:
         lines.append(
             "- This is a dependency finding: upgrade to the lowest version that fixes it, keep the "
@@ -48,12 +54,20 @@ def run_agent(
     max_usd: float | None,
     pricing: dict[str, tuple[float, float]] | None = None,
     on_event: Any = None,
+    *,
+    system: str = SYSTEM,
+    tools: list[ToolSpec] | None = None,
+    first_message: str | None = None,
+    nudge: str = "Continue using the tools. When the fix is complete call submit; "
+    "if you cannot fix it safely call give_up.",
 ) -> AgentRun:
     start = time.monotonic()
     run = AgentRun(status="no_submission")
-    convo = provider.start(SYSTEM, TOOLS)
+    convo = provider.start(system, tools if tools is not None else TOOLS)
     scanner_desc = ws.scanner.description if ws.scanner.available else "unavailable"
-    message: str | None = task_prompt(render_finding(ws.finding), policy_notes(ws), ws.test_command, scanner_desc)
+    message: str | None = first_message or task_prompt(
+        render_finding(ws.finding), policy_notes(ws), ws.test_command, scanner_desc
+    )
     results: list[ToolResult] | None = None
     try:
         while run.turns < max_turns:
@@ -74,10 +88,7 @@ def run_agent(
                 if ws.submission:
                     break
                 run.final_text = turn.text
-                message = (
-                    "Continue using the tools. When the fix is complete call submit; "
-                    "if you cannot fix it safely call give_up."
-                )
+                message = nudge
                 continue
             results = []
             for call in turn.tool_calls:

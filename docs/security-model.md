@@ -32,6 +32,11 @@ the model part of the security boundary. This page states what OpenFix defends a
   regression test and an optional second-model review decide.
 - **No silent dismissals.** A model that says "false positive" produces a `disputed` record with its reasoning. It
   never suppresses or closes the finding.
+- **Exploit tests are checked by code, and contained.** With `triage.exploit_tests`, the exploit model has the
+  same tool sandbox minus `edit_file`, and may only create up to two new test files. Its test runs in the same
+  sandbox as every other test (no network by default). OpenFix decides whether it proves anything (it must fail on
+  its own assertion, against the vulnerable file, after the suite passed without it), deletes it otherwise, and the
+  fix agent cannot modify a proven one. A failed proof never dismisses a finding.
 - **Lookups that reveal nothing.** OpenFix's own process (never the model or the sandbox) reads CVErdict's open data
   for exploitation evidence. It downloads package tables whole and, for other CVEs, one of 256 hash shards, so no
   CVE ID, repository name or code leaves the machine. The data only sets priority; it never dismisses a finding.

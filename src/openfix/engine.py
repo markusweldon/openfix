@@ -14,9 +14,11 @@ from typing import Any
 
 from . import cverdict, providers, triage
 from .agent import Workspace, run_agent
+from .agent import exploit as tier1
+from .agent.tools import render_finding
 from .console import finding_line, result_line
 from .deps import try_bump
-from .findings import Finding
+from .findings import Category, Finding
 from .github import PublishError, open_pull_request
 from .gitutil import changed_files, diff_against, exclude_locally, file_at, head_commit, is_dirty, repo_root, worktree
 from .policy import Action, Command, Decision, Policy
@@ -66,6 +68,7 @@ class Outcome:
     tokens: int = 0
     files: dict[str, tuple[str, str]] = field(default_factory=dict)
     summary: str = ""
+    triage: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -82,6 +85,7 @@ class Outcome:
             "pr_url": self.pr_url,
             "cost_usd": self.cost_usd,
             "tokens": self.tokens,
+            "triage": (self.triage or {}).get("verdict"),
         }
 
 
@@ -233,6 +237,22 @@ class Engine:
                     self.log(f"  setup failed (exit {res.exit_code}); tests may fail")
             base_tests = self.sandbox.run(test_cmd, proj, timeout=900) if test_cmd else None
 
+            # 1b. Tier 1 triage: prove the finding with an exploit test before fixing it.
+            triage_record: dict[str, Any] | None = None
+            exploit_test: str | None = None
+            ex_cost, ex_tokens = None, 0
+            if self.policy.triage.exploit_tests and not f.package and f.category is Category.sast:
+                triage_record, exploit_test, ex_cost, ex_tokens = self.prove(
+                    f, d, proj, test_cmd, base_tests, scanner, out_dir
+                )
+                if exploit_test:
+                    f.signals.proven = True
+                    again = self.policy.decide(f)
+                    if again.action is not d.action and again.action is not Action.skip:
+                        triage_record["policy"] = {"before": d.rule, "after": again.rule, "action": again.action.value}
+                        again.author = self.opt.author or again.author
+                        d, required = again, list(again.require)
+
             # 2. Produce a change.
             author_info: dict[str, Any] | None = None
             summary, regression_test, fixer = "", None, "agent"
@@ -261,6 +281,8 @@ class Engine:
                     )
                 provider = self.provider(d.author)
                 ws = Workspace(proj, self.base, f, self.policy, self.sandbox, test_cmd, scanner)
+                if exploit_test:
+                    ws.locked = {exploit_test}
                 b = self.policy.budgets
                 remaining = None if b.max_usd_per_run is None else max(0.0, b.max_usd_per_run - self.spent_usd)
                 cap = (
@@ -269,7 +291,7 @@ class Engine:
                     else None
                 )
                 agent = run_agent(provider, ws, b.max_turns, b.max_tokens_per_fix, cap, self.policy.pricing)
-                cost, tokens = agent.cost_usd, agent.usage.total
+                cost, tokens = _add_cost(agent.cost_usd, ex_cost), agent.usage.total + ex_tokens
                 author_info = {
                     "model": d.author,
                     "served_by": agent.models_used,
@@ -301,7 +323,14 @@ class Engine:
                         "disputed" if agent.status == "disputed" else ("error" if agent.status == "error" else "no_fix")
                     )
                     return Outcome(
-                        f, d, status, f"{agent.status}: {reason}", out_dir=out_dir, cost_usd=cost, tokens=tokens
+                        f,
+                        d,
+                        status,
+                        f"{agent.status}: {reason}",
+                        out_dir=out_dir,
+                        cost_usd=cost,
+                        tokens=tokens,
+                        triage=triage_record,
                     )
                 assert ws.submission is not None
                 summary = ws.submission.summary + (
@@ -358,6 +387,11 @@ class Engine:
                         self.log(f"  reviewer unavailable: {exc}")
                 checks.append(check_review(reviewer, f, patch, summary, d.author))
             status = overall(checks, required)
+            if triage_record and exploit_test:
+                rt = next((c for c in checks if c.name == "regression_test"), None)
+                triage_record["confirmed_by_fix"] = bool(
+                    rt and rt.status == "passed" and regression_test == exploit_test
+                )
 
             # 5. Receipt.
             after = {
@@ -379,6 +413,7 @@ class Engine:
                 summary=summary,
                 fixer=fixer,
                 policy_digest=self.policy_digest,
+                triage=triage_record,
             )
             paths = write_receipt(out_dir, receipt, patch, sign=self.opt.sign)
             receipt_digest = sha256(paths["receipt"].read_bytes())
@@ -393,6 +428,7 @@ class Engine:
                 tokens=tokens,
                 files=file_pairs,
                 summary=summary,
+                triage=triage_record,
             )
 
             # 6. Pull request (autofix + verified only).
@@ -417,6 +453,83 @@ class Engine:
                 o.detail += " (policy says propose: patch written, no PR)"
             (out_dir / "pr-body.md").write_text(pr_body(receipt, receipt_digest), encoding="utf-8")
             return o
+
+    def prove(
+        self,
+        f: Finding,
+        d: Decision,
+        proj: Path,
+        test_cmd: str | None,
+        base_tests: Any,
+        scanner: Scanner,
+        out_dir: Path,
+    ) -> tuple[dict[str, Any], str | None, float | None, int]:
+        """Tier 1: ask a model for an exploit test; keep it only if code confirms it fails for the right reason."""
+        record: dict[str, Any] = {"verdict": "needs_review", "exploit": {}}
+        path = f.location.path if f.location else None
+        why_not = tier1.eligible(path, test_cmd)
+        if why_not is None and base_tests is not None and not base_tests.ok:
+            why_not = "the test suite already fails on the original code"
+        ref = self.policy.triage.model or d.author
+        if why_not is None:
+            try:
+                provider = self.provider(ref)
+            except providers.ProviderError as exc:
+                why_not = f"exploit model unavailable: {exc}"
+        if why_not is None and d.local_only and not provider.local:
+            why_not = "policy limits this code to local models"
+        if why_not is not None:
+            record["exploit"] = {"attempted": False, "reason": why_not}
+            return record, None, None, 0
+        assert path and test_cmd
+        ws = tier1.ExploitWorkspace(proj, self.base, f, self.policy, self.sandbox, test_cmd, scanner)
+        t = self.policy.triage
+        run = run_agent(
+            provider,
+            ws,
+            t.max_turns,
+            self.policy.budgets.max_tokens_per_fix,
+            t.max_usd,
+            self.policy.pricing,
+            system=tier1.EXPLOIT_SYSTEM,
+            tools=tier1.EXPLOIT_TOOLS,
+            first_message=tier1.exploit_prompt(render_finding(f), test_cmd, f.cwe),
+            nudge="Continue using the tools. When the exploit test fails for the right reason call submit_exploit; "
+            "if you cannot build one call give_up.",
+        )
+        cost, tokens = run.cost_usd, run.usage.total
+        ex: dict[str, Any] = {
+            "attempted": True,
+            "model": ref,
+            "turns": run.turns,
+            "cost_usd": cost,
+            "status": run.status,
+        }
+        record["exploit"] = ex
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "exploit-log.json").write_text(
+            json.dumps(
+                {"exploit": ex, "tools": run.tool_log, "final_text": run.final_text, "error": run.error}, indent=2
+            )
+        )
+        if not ws.exploit:
+            reason = ws.submission.summary if ws.submission else (run.error or "no exploit test submitted")
+            ex["reason"] = f"{run.status}: {reason[:500]}"
+            ws.discard()
+            return record, None, cost, tokens
+        test = ws.exploit["test"]
+        source = (proj / test).read_text(encoding="utf-8", errors="replace")
+        result = self.sandbox.run(test_cmd, proj, timeout=900)
+        verdict = tier1.judge(test, source, path, result)
+        ex.update({**ws.exploit, "evidence": verdict.evidence, "reason": verdict.reason})
+        if not verdict.proven:
+            ws.discard()
+            return record, None, cost, tokens
+        record["verdict"] = "proven_exploitable"
+        (out_dir / "exploit").mkdir(exist_ok=True)
+        (out_dir / "exploit" / Path(test).name).write_text(source, encoding="utf-8")
+        self.log(f"  proven: {verdict.reason}")
+        return record, test, cost, tokens
 
     def guard_violations(self, work: Path, files: list[tuple[str, int, int]], f: Finding) -> list[str]:
         g = self.policy.guards
@@ -463,6 +576,10 @@ class Engine:
             if o.status not in ("skipped",)
         ]
         (self.out / "openfix.sarif").write_text(json.dumps(to_sarif(entries), indent=2))
+
+
+def _add_cost(a: float | None, b: float | None) -> float | None:
+    return None if a is None and b is None else (a or 0.0) + (b or 0.0)
 
 
 def _status_detail(checks: list[Check], required: list[str]) -> str:
