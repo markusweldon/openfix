@@ -32,6 +32,10 @@ the model part of the security boundary. This page states what OpenFix defends a
   regression test and an optional second-model review decide.
 - **No silent dismissals.** A model that says "false positive" produces a `disputed` record with its reasoning. It
   never suppresses or closes the finding.
+- **Lookups that reveal nothing.** OpenFix's own process (never the model or the sandbox) reads CVErdict's open data
+  for exploitation evidence. It downloads package tables whole and, for other CVEs, one of 256 hash shards, so no
+  CVE ID, repository name or code leaves the machine. The data only sets priority; it never dismisses a finding.
+  Off with `triage: { cverdict: false }`, `--offline` or `OPENFIX_OFFLINE=1`.
 - **Humans merge.** OpenFix opens draft PRs only for `autofix` + `verified` and never merges. Repository CI and branch
   protection still apply.
 

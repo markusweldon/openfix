@@ -56,6 +56,7 @@ class Match(Strict):
     min_epss: float | None = Field(default=None, ge=0, le=1)  # exploit probability, 0-1
     malicious: bool | None = None
     suppressed: bool | None = None
+    exploited: bool | None = None  # exploited in the wild (CISA KEV, EU KEV, CIRCL, ...); via CVErdict
 
     def matches(self, f: Finding) -> bool:
         if self.tool and f.tool.lower() not in {t.lower() for t in self.tool}:
@@ -93,6 +94,8 @@ class Match(Strict):
         if self.min_epss is not None and (s.epss is None or s.epss.probability < self.min_epss):
             return False
         if self.malicious is not None and s.malicious is not self.malicious:
+            return False
+        if self.exploited is not None and s.known_exploited is not self.exploited:
             return False
         return self.suppressed is None or s.suppressed is self.suppressed
 
@@ -154,6 +157,12 @@ class Sandbox(Strict):
     cpus: str = "2"
 
 
+class Triage(Strict):
+    # Exploited-in-the-wild, exploit and EPSS evidence for every CVE from CVErdict's open data. Never sends a CVE ID.
+    cverdict: bool = True
+    cverdict_url: str = "https://raw.githubusercontent.com/markusweldon/cverdict/data/v1"
+
+
 class PullRequests(Strict):
     draft: bool = True
     labels: list[str] = Field(default_factory=lambda: ["security", "openfix"])
@@ -193,6 +202,7 @@ class Policy(Strict):
     budgets: Budgets = Field(default_factory=Budgets)
     verify: Verify = Field(default_factory=Verify)
     sandbox: Sandbox = Field(default_factory=Sandbox)
+    triage: Triage = Field(default_factory=Triage)
     pull_requests: PullRequests = Field(default_factory=PullRequests)
     pricing: dict[str, tuple[float, float]] = Field(default_factory=dict)  # model -> (usd/M in, usd/M out)
 
@@ -318,6 +328,8 @@ rules:                           # first match wins
   #   action: propose
   # - match: { category: [sast], reachable: false }     # the scanner found no path to it
   #   action: propose
+  # - match: { exploited: true }                        # CISA KEV and other exploited-in-the-wild lists
+  #   action: autofix
 
 guards:
   max_files_changed: 4
@@ -345,6 +357,9 @@ verify:
 sandbox:
   backend: auto                       # docker when available; "local" runs commands on this machine
   network: false
+
+triage:
+  cverdict: true                      # exploited / exploit / EPSS evidence per CVE; sends no CVE IDs (--offline: off)
 
 pull_requests:
   draft: true

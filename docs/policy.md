@@ -57,6 +57,7 @@ reported as unreachable, never ones it didn't analyse.
 | `file_class` | `test`, `example`, `docs`, `generated`, `library` (vendored), `source` |
 | `exploit` | `mature`, `poc`, `none`: exploit maturity reported by the scanner |
 | `min_epss` | EPSS exploit probability at least this (0–1) |
+| `exploited` | `true`: exploited in the wild (CISA KEV, ENISA EU KEV, CIRCL, CISA SSVC, the vendor), from CVErdict |
 | `malicious` | `true`: a known malicious package |
 | `suppressed` | `true`: already suppressed (`nosemgrep`, a SARIF suppression, a Snyk ignore) |
 
@@ -68,8 +69,10 @@ rules:
   - name: no path to it, so no PR without a person
     match: { reachable: false }
     action: propose
-  - name: likely to be exploited
-    match: { min_epss: 0.1 }
+  - name: exploited in the wild, or likely to be
+    match: { exploited: true }
+    action: autofix
+  - match: { min_epss: 0.1 }
     action: autofix
 ```
 
@@ -86,6 +89,28 @@ the scanner reported always wins.
 | File class | From the path alone: test directories and files (`tests/`, `*_test.go`, `*.spec.ts`, ...), `examples/`, `docs/` and Markdown, generated files (`dist/`, `*.min.js`, `*_pb2.py`, ...), vendored code (`vendor/`, `third_party/`) |
 | Dev-only dependency | npm: `package-lock.json` (covers transitive dependencies), else `package.json`. Python: `requirements*.txt` files with dev, test, lint or docs in the name, `pyproject.toml` optional groups and dependency groups, Poetry groups |
 | Never imported | npm and Go, direct dependencies only: no tracked file in the project refers to the package (imports, requires, config files, package.json scripts). It errs towards "imported" |
+
+### Exploitation evidence (CVErdict)
+
+For every CVE a finding names, OpenFix reads [CVErdict](https://cverdict.dev)'s open data: whether it is
+**exploited in the wild** (CISA KEV, ENISA EU KEV, CIRCL, CISA SSVC, the vendor's own flag), whether a **Metasploit
+module or Nuclei template** (`mature`) or a **public PoC or Exploit-DB entry** (`poc`) exists, and its **EPSS**
+score. This fills the gap for scanners that report none of it (Trivy, OSV-Scanner, Semgrep, Gitleaks, any SARIF).
+
+- **No CVE ID leaves your machine.** OpenFix downloads CVErdict's package tables whole (about 3 MB compressed,
+  covering the CVEs package advisories name). Only for a CVE outside them does it fetch one of 256 shards, chosen by
+  a hash of the ID; each shard holds about 1/256 of all CVEs.
+- **Scanner values win.** CVErdict fills unknowns, and exploit maturity only ever goes up.
+- **Dated.** The source reads `cverdict YYYY-MM-DD` (or `CISA KEV`), and `summary.json` records the data's time.
+  Every CVE on an exploited list has a CVErdict record, so a CVE without one is reported as not exploited, as of
+  that date.
+- **Optional.** Cached for six hours under `~/.cache/openfix/cverdict`. Turn it off with `triage: { cverdict: false }`,
+  `--offline`, or `OPENFIX_OFFLINE=1`; without network access every value stays unknown and the run goes on.
+
+```yaml
+triage:
+  cverdict: true
+```
 
 ### Order
 
