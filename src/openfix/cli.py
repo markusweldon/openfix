@@ -64,7 +64,7 @@ def cmd_findings(a: argparse.Namespace) -> int:
 def cmd_plan(a: argparse.Namespace) -> int:
     policy, path = load_policy(a.policy, a.repo)
     findings = load_files(a.reports)
-    engine = Engine(Path(a.repo), policy, Options(), path, log=lambda _m: None)
+    engine = Engine(Path(a.repo), policy, Options(offline=a.offline), path, log=lambda _m: None)
     rows = []
     for f, d in engine.plan(findings):
         rows.append(
@@ -106,6 +106,7 @@ def cmd_fix(a: argparse.Namespace) -> int:
         dry_run=a.dry_run,
         keep_worktrees=a.keep_worktrees,
         max_findings=a.max,
+        offline=a.offline,
     )
     engine = Engine(Path(a.repo), policy, opts, path)
     outcomes = engine.run(findings)
@@ -159,6 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("reports", nargs="+")
     s.add_argument("--repo", default=".")
     s.add_argument("--policy")
+    s.add_argument("--offline", action="store_true", help="no network lookups (CVErdict exploitation data)")
     s.set_defaults(fn=cmd_plan)
 
     s = sub.add_parser("fix", help="fix findings, verify each fix, write receipts, optionally open PRs")
@@ -178,6 +180,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sign", action="store_true", help="sign receipts with cosign (Sigstore)")
     s.add_argument("--out", help="output directory (default: .openfix/runs/<timestamp>)")
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--offline", action="store_true", help="no network lookups (CVErdict exploitation data)")
     s.add_argument("--keep-worktrees", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--fail-on-unfixed", action="store_true", help="exit 1 unless every attempted fix verified")
     s.set_defaults(fn=cmd_fix)

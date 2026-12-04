@@ -88,7 +88,8 @@ class Signals(BaseModel):
     reachability: Reachability = "unknown"
     reachability_source: str | None = None
     exploit_maturity: ExploitMaturity = "unknown"
-    known_exploited: bool | None = None  # CISA KEV
+    known_exploited: bool | None = None  # exploited in the wild (CISA KEV, EU KEV, CIRCL, CISA SSVC, vendor)
+    known_exploited_source: str | None = None
     epss: Epss | None = None
     vendor_priority: float | None = None  # 0-1, normalised from the tool's own scale
     vendor_priority_source: str | None = None

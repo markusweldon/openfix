@@ -144,7 +144,7 @@ Source: [gitleaks `report/finding.go`](https://github.com/gitleaks/gitleaks/blob
 | `taint_path` | ordered steps `{path, line, column?, snippet?}` | SARIF `codeFlows`, Semgrep `dataflow_trace` |
 | `reachability` | `reachable` / `unreachable` / `unknown`, plus `source` | Snyk, Semgrep, Dependabot, OSV, tier 0 |
 | `exploit_maturity` | `mature` / `poc` / `none` / `unknown` | Snyk, CVErdict `x.poc` |
-| `known_exploited` | bool | CISA KEV via CVErdict |
+| `known_exploited` | bool, plus source | CISA KEV, EU KEV, CIRCL, SSVC, vendor, via CVErdict |
 | `epss` | `{probability 0–1, percentile 0–1, source}` (normalised) | Snyk, Dependabot, CVErdict |
 | `vendor_priority` | 0–1 (normalised from 0–1000 or 0–100) + source | Snyk `riskScore` / `priorityScore`, SARIF `rank` (`-1` = unset) |
 | `scanner_confidence` | `high` / `medium` / `low` | SARIF `precision`, Semgrep `metadata.confidence` |
@@ -173,7 +173,8 @@ inform priority and seed tests, but never dismiss a finding on their own.
 1. ✅ `Finding.signals`, filled in all eight importers. Snyk mappings are tested against Snyk's own sample reports
    (`tests/fixtures/snyk`, Apache-2.0); the others against payloads shaped after each vendor's published schema.
    The taint path is also shown to the fix agent.
-2. Join CVErdict data (KEV, EPSS, PoC) by CVE.
+2. ✅ CVErdict data (exploited in the wild, exploit maturity, EPSS) by CVE, without sending a CVE ID. See
+   [`../policy.md`](../policy.md#exploitation-evidence-cverdict).
 3. ✅ Tier 0 checks (file class, dev-only, never imported), the new policy match keys and priority ordering.
-   See [`../policy.md`](../policy.md#triage-signals). `exploited`, `exposure` and `proven` follow once something
-   fills them in.
+   See [`../policy.md`](../policy.md#triage-signals), including `exploited`. `exposure` and `proven` follow with
+   tiers 1 and 2.

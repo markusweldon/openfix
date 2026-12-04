@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import providers, triage
+from . import cverdict, providers, triage
 from .agent import Workspace, run_agent
 from .console import finding_line, result_line
 from .deps import try_bump
@@ -49,6 +50,7 @@ class Options:
     dry_run: bool = False
     keep_worktrees: bool = False
     max_findings: int | None = None
+    offline: bool = False  # no network lookups (CVErdict)
 
 
 @dataclass
@@ -116,6 +118,7 @@ class Engine:
         self._sandbox: Sandbox | None = None
         self.spent_usd = 0.0
         self.spent_tokens = 0
+        self.cverdict: cverdict.Source | None = None
 
     # ---------------------------------------------------------------- helpers
 
@@ -142,6 +145,12 @@ class Engine:
 
     def plan(self, findings: list[Finding]) -> list[tuple[Finding, Decision]]:
         """Tier 0 triage (free, no model), then the policy decision, most urgent first."""
+        offline = self.opt.offline or os.environ.get("OPENFIX_OFFLINE", "") not in ("", "0")
+        if self.policy.triage.cverdict and not offline and self.cverdict is None:
+            self.cverdict = cverdict.Source(
+                self.policy.triage.cverdict_url, cache_dir=cverdict.default_cache_dir(), log=self.log
+            )
+            cverdict.enrich(findings, self.cverdict, self.log)
         triage.enrich(findings, self.project)
         return [(f, self.policy.decide(f)) for f in triage.order(findings)]
 
@@ -437,6 +446,7 @@ class Engine:
             "author": author,
             "reviewer": self.opt.reviewer or self.policy.models.reviewer,
             "totals": {"tokens": self.spent_tokens, "cost_usd": round(self.spent_usd, 4)},
+            "cverdict_data": self.cverdict.generated_at if self.cverdict else None,
         }
         rows = [o.to_dict() for o in outcomes]
         (self.out / "summary.json").write_text(json.dumps({"meta": meta, "outcomes": rows}, indent=2))

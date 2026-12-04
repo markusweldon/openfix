@@ -371,7 +371,8 @@ def priority_reasons(f: Finding) -> list[str]:
     if s.malicious:
         up.append("malicious package")
     if s.known_exploited:
-        up.append("exploited in the wild")
+        src = s.known_exploited_source
+        up.append(f"exploited in the wild ({src})" if src else "exploited in the wild")
     if s.exploit_maturity in ("mature", "poc"):
         up.append("mature exploit" if s.exploit_maturity == "mature" else "public PoC")
     if s.reachability == "reachable":
