@@ -1,178 +1,210 @@
-# Design: the triage stage
+# Design: triage that proves, not guesses
 
-Status: **proposal**. Roadmap item: "Validate it's real" (and the policy hooks for prioritisation).
+Status: **proposal, revision 2**. Supersedes the first draft. Covers roadmap items "validate it's real",
+"prioritisation in policy" and pulls "exploit-oriented validation" into triage.
+
+> **OpenFix doesn't guess whether a finding is real. It proves it, then proves the fix.**
 
 ## Why
 
-OpenFix today answers *"is the finding still there?"* (the reproduce rescan) and *"does the fix work?"* (verify).
-It doesn't answer *"is the finding real?"*. A false positive reproduces just as reliably as a real bug, so today it
-either costs a full fix attempt (and an unnecessary patch) or ends with the agent giving up as `disputed` after
-spending its budget.
+OpenFix already answers *"is the finding still there?"* (reproduce) and *"does the fix work?"* (verify). It doesn't
+answer *"is it real?"*. A false positive reproduces just as reliably as a real bug, so today it costs a full fix
+attempt, or ends with the agent giving up as `disputed` after spending its budget.
 
-Security backlogs are mostly noise. A remediation tool that can tell signal from noise, **with evidence a person can
-check**, saves more time than one that only fixes faster.
+Most triage tools answer "is it real?" by having a model **argue** about the code. OpenFix's whole approach is to
+prove things by **running** them, and triage should do the same.
 
-## Goals
+## What we already have (and keep)
 
-1. Before any fix is attempted, decide whether each reproduced finding is real, with cited evidence.
-2. Spend no fix tokens on findings that are very likely false positives.
-3. Never dismiss a finding silently. A false-positive verdict is a **proposal** with a receipt; a person decides.
-4. Feed prioritisation: reachability and exploit signals become inputs to policy.
+| Stage | Today |
+|---|---|
+| Ingest | 8 formats into one finding model; secrets redacted; reports treated as untrusted |
+| Decide | Policy as code: autofix / propose / skip, guards, budgets, local-only paths |
+| Reproduce | A fresh scan must still report the finding, or it's dropped as `not_reproduced` (0 tokens) |
+| Fix | Sandboxed agent, any model; vulnerable dependencies bumped with **no model** |
+| Prove | Rescan clean, tests no worse, regression test fails before and passes after, optional second-model review |
+| Ship | Signed in-toto receipt, SARIF `fixes[]`, draft PR; never merges |
 
-## Non-goals
-
-- Building a call-graph or taint engine. Scanners already do this better; we consume what they report.
-- Runtime reachability (is the code loaded in production). Out of scope for a CI tool.
-- Auto-closing or auto-suppressing anything.
-
-## Where it sits
+The new stage slots in after reproduce, before fix:
 
 ```
-Ingest → Decide (policy) → Reproduce → **Triage** → Fix → Prove → Ship
+Ingest → Decide → Reproduce → **Triage** → Fix → Prove → Ship
 ```
 
-Triage runs after reproduce (cheapest first: a stale finding never reaches triage) and before fix (so a false
-positive never reaches a model that writes code).
+## Step 0: keep every signal we're given (gap today)
+
+Ingest currently keeps rule, location, severity, CWE, advisories and package data, and **drops** the scanner's
+richer evidence. Triage starts by keeping it, in a new `Finding.signals` block:
+
+| Signal | Where it comes from | Used for |
+|---|---|---|
+| **Taint path** (source → sink steps) | SARIF `codeFlows` (CodeQL, Semgrep, Snyk Code) | Seeds the exploit test; evidence |
+| **Reachability** (reachable / unreachable / unknown) | Scanner flags where present (e.g. Snyk and Semgrep Supply Chain reachability) | Priority; evidence |
+| **Exploit maturity / known PoC** | Scanner fields (e.g. exploit maturity), advisory references, CVErdict `x.poc` | Priority; seeds the exploit test with a real PoC |
+| **Exploited in the wild** | CISA KEV, CVErdict tier `exploited` | Priority (never a "real / not real" verdict on its own) |
+| **Exploit probability** | EPSS (via CVErdict) | Priority |
+| **Scanner confidence / precision** | SARIF `rank`, rule `precision` properties | How hard to try before calling it noise |
+| **Fix available** | Package `fixed_versions` | Route to the no-model dependency bump |
+
+Exact field names differ per scanner and version; each importer gets a mapping with tests against real reports.
+Anything unknown stays `unknown`, never `false`.
+
+## The triage ladder (cheapest and strongest first)
+
+### Tier 0: signals and heuristics (free, no model)
+
+- Code only in tests, fixtures, examples, docs, vendored or generated paths → `test_only`.
+- Dependency is dev-only, or never imported anywhere → `not_called`.
+- Scanner says unreachable → recorded as evidence (lowers priority; does **not** dismiss).
+- KEV / known PoC / high EPSS → raises priority.
+
+Tier 0 alone can settle `test_only` and dev-only cases. Everything else continues.
+
+### Tier 1: prove it's real, with an exploit test (the core)
+
+The model writes a **test that triggers the vulnerability on the current code**, seeded by everything we have:
+the scanner's taint path, a known public PoC adapted to this repo, or a per-CWE template (SQL injection,
+path traversal, XSS, SSRF, deserialization, command injection, ...).
+
+- It runs in the existing sandbox: network off, no secrets, disposable worktree, time limit.
+- Exploit tests must be **non-destructive** (no deleting data, no outbound calls). The sandbox enforces it anyway.
+- **If the exploit lands → `proven_exploitable`.** The strongest possible verdict, and the test is kept.
+- **That same test becomes the fix's regression test.** It already fails on the original code, so the fix only
+  has to make it pass. Every PR then carries a test that demonstrably exploited the bug and demonstrably stopped
+  working.
+- **If no exploit can be built, that is not proof of a false positive.** It drops to tier 2. A missing exploit
+  never dismisses anything.
+
+### Tier 2: evidence reasoning (read-only model)
+
+For findings tier 1 couldn't prove: a read-only model (read, search, list; no edits, no commands) gives a verdict
+with **cited evidence**: file, line and quoted code. OpenFix checks every citation deterministically:
+
+- the quoted code is really at that location in the base commit;
+- `not_called` claims are re-checked with a plain search;
+- comments are never evidence (they're attacker-controllable).
+
+Unverified evidence is dropped before the verdict counts.
+
+### Tier 3: prove a false positive by removing the guard
+
+A false-positive claim usually says *"this is safe because of X"* (a validation line, an escape call, a type
+cast). OpenFix **removes X in a throwaway copy** and re-runs the rescan, or the tier 1 exploit test:
+
+- the finding or exploit **appears** → X really is what protects the code → `verified_false_positive`;
+- **nothing changes** → the claim was wrong → `needs_review`.
+
+For high and critical findings, a model from a **different provider** must also agree before a false positive is
+proposed.
+
+## Per category
+
+| Category | Triage |
+|---|---|
+| First-party code (SAST) | Full ladder |
+| Dependencies (SCA) | Tier 0 call-site reachability; tier 1 when the vulnerable function can be called from a test. A bump is cheap and model-free, so dependencies are **fixed regardless**; triage sets the order and the priority |
+| Secrets | No exploit test, and never test a live credential. Route straight to "rotate"; the policy default is `skip` the code fix |
+| IaC / containers | Config checks (rescan) rather than exploits; tier 2 for exposure context |
+
+## Exposure: is it reachable *by an attacker*?
+
+Reachability asks "is the code called?". Exposure asks "can an outsider get there?". Tier 0/2 read the routing and
+auth code (route decorators, middleware, framework config) and record:
+
+- `public` (unauthenticated route), `authenticated`, `admin_only`, or `internal` (no route, background job, CLI).
+
+Priority combines: **proven exploitable** > exploited in the wild (KEV) > known PoC > exposure > reachability > EPSS >
+severity. **Reachability and exposure set priority; they never dismiss.** Unreachable code can become reachable in
+the next commit.
 
 ## Verdicts
 
 | Verdict | Meaning | Default next step |
 |---|---|---|
-| `true_positive` | Evidence shows untrusted input reaches the sink, or the vulnerable function is called | Fix |
-| `likely_true_positive` | Partial evidence, nothing contradicts it | Fix |
-| `false_positive` | Evidence shows it can't be exploited as reported | **Propose suppression**, no fix |
-| `needs_review` | Conflicting or insufficient evidence | Follow `triage.on_unknown` (default: fix) |
+| `proven_exploitable` | Exploit test landed on the current code | Fix, reusing the exploit as the regression test |
+| `likely_real` | Verified evidence, no exploit yet | Fix |
+| `verified_false_positive` | Guard removal confirmed what protects it (+ second provider for high/critical) | **Propose suppression**, no fix |
+| `needs_review` | Unclear or conflicting | Fix (as today) |
+| `not_reproduced` | Existing: the scanner no longer reports it | Dropped, 0 tokens |
 
-A verdict always comes with `confidence` (low, medium, high) and a list of evidence items.
+The fix agent's existing `disputed` outcome folds into `needs_review` with its reason kept as unverified evidence.
 
-## Evidence (the important part)
+## Decisions that expire when the code changes
 
-Triage follows the same rule as verification: **the model is never trusted on its word.** Every claim must cite
-code, and OpenFix checks the citation deterministically before the verdict counts.
+Ignore files rot: a finding is marked "false positive" once, the code changes, and the ignore hides a real bug
+forever. Every triage verdict is stored as a signed record tied to a **hash of the code it reasoned about** (the
+cited lines and the guard). When that code changes, the record expires and the finding is triaged again.
+Unchanged code keeps its verdict, so re-runs cost nothing.
 
-```json
-{
-  "kind": "sanitizer",
-  "claim": "The id is cast to int before it reaches the query",
-  "path": "api/users.py",
-  "line": 41,
-  "quote": "user_id = int(request.args[\"id\"])",
-  "verified": true
-}
-```
+## Fix the class, not just the instance
 
-Kinds:
-
-| Kind | Supports | Example |
-|---|---|---|
-| `source` | true positive | untrusted input enters here (request param, env, file) |
-| `sink` | true positive | the dangerous call the scanner flagged |
-| `path` | true positive | a step from source to sink (SARIF `codeFlows` give these for free) |
-| `call_site` | true positive (dependencies) | our code calls the vulnerable function of the package |
-| `sanitizer` | false positive | validation or escaping on every path to the sink |
-| `not_called` | false positive (dependencies) | the vulnerable function is never imported or called |
-| `test_only` | false positive | the code is only in tests, fixtures, examples or docs |
-| `dead_code` | false positive | the code is unreachable from any entry point |
-| `guarded` | false positive | config or feature flag makes the path impossible |
-
-**Evidence checks** (deterministic, before a verdict is accepted):
-
-- The cited file exists at the base commit, and the quoted text is actually at (or within a few lines of) the cited
-  line. Evidence that fails this is dropped and recorded as `verified: false`.
-- `not_called` claims are re-checked with a plain search for imports and call sites of the package or function.
-  If the search finds a call, the claim is dropped.
-- A `false_positive` verdict needs **at least one verified evidence item** and no verified evidence for a true
-  positive. Otherwise it becomes `needs_review`.
-
-## How it decides: three tiers, cheapest first
-
-**Tier 1: no model (free)**
-
-- Path matches tests, fixtures, examples, vendored or generated code → `test_only` evidence.
-- Dependency findings: the package is a dev-only dependency, or is never imported anywhere → `not_called`.
-- The scanner already reports reachability (for example a reachability flag in SARIF properties, or `codeFlows`
-  with a full source-to-sink path) → `path` / `not_called` evidence, mapped per importer.
-- CVErdict says the CVE is in CISA KEV or has a public exploit → recorded as a priority signal (not a verdict).
-
-If tier 1 is conclusive (e.g. test-only code with high confidence), stop here.
-
-**Tier 2: a triage model (cheap, read-only)**
-
-- A separate, usually cheaper model (`triage.model`) with **read-only tools only**: `read_file`, `search`,
-  `list_files`. No edits, no commands, no network.
-- Small budget (default 15 turns, $0.30 per finding).
-- It must answer in a fixed schema: verdict, confidence, evidence list. Free-text reasoning is kept in the log but
-  never decides anything.
-
-**Tier 3: a second opinion for false positives**
-
-- A `false_positive` verdict on a high or critical finding is only accepted if a model from a **different provider**
-  (`triage.confirm_with`) independently agrees from the same evidence. Disagreement → `needs_review`.
+Once a finding is `proven_exploitable`, OpenFix searches for the same pattern elsewhere (same sink, same missing
+guard), including places the scanner missed, and proposes them together. This is where grouping (one PR per root
+cause) comes from.
 
 ## Policy
-
-New `triage` block, all optional:
 
 ```yaml
 triage:
   enabled: true
-  model: anthropic:claude-haiku-5-5      # defaults to models.author
-  confirm_with: openai:gpt-5             # second opinion for high/critical false positives
+  model: anthropic:claude-haiku-5-5      # tiers 1-2; defaults to models.author
+  confirm_with: openai:gpt-5             # second provider for high/critical false positives
+  exploit_tests: true                    # tier 1
   on_false_positive: propose_suppression # or: fix_anyway
   on_unknown: fix                        # or: propose, skip
-  budgets: { max_turns: 15, max_usd_per_finding: 0.30 }
-```
+  budgets: { max_turns: 20, max_usd_per_finding: 0.50 }
 
-New `match` keys, so rules can use triage and priority signals (this is the "prioritisation in policy" item):
-
-```yaml
-rules:
-  - match: { exploited: true }                 # CISA KEV, or CVErdict tier "exploited"
+rules:                                   # new match keys = prioritisation in policy
+  - match: { proven: true }
     action: autofix
-  - match: { triage: [false_positive] }
+  - match: { exploited: true }           # CISA KEV, or CVErdict tier "exploited"
+    action: autofix
+  - match: { exposure: [public], min_severity: high }
+    action: autofix
+  - match: { triage: [verified_false_positive] }
     action: skip
-  - match: { reachable: false, min_severity: high }
+  - match: { reachable: false }
     action: propose
 ```
 
-`reachable` is `true`, `false` or unknown, from tier 1 and tier 2 evidence. Unknown never matches `false`.
+`run` processes findings in priority order, so budgets go to what matters most first.
 
 ## Outputs
 
-- **New outcome statuses:** `false_positive_proposed` and `needs_review`, next to the existing `not_reproduced`,
-  `verified`, etc. The run summary and the site's counters get a matching column.
-- **Receipt:** a `triage` section with the verdict, confidence, every evidence item (with `verified`), the triage
-  model, its cost and the second opinion if any. Signed like the rest of the receipt.
-- **SARIF out:** a false-positive proposal is written as a SARIF `suppressions` entry with `status: underReview`
-  and the evidence as justification, so code-scanning UIs show it as *proposed*, not dismissed.
-- **PR or issue comment (optional):** for teams that want a person to confirm in GitHub.
+- **Receipt:** a `triage` section with the signals used, the verdict, every evidence item (`verified` true/false),
+  the exploit test and its before-run output, the guard-removal result, models and cost. Signed like the rest.
+- **SARIF:** false positives as `suppressions` with `status: underReview`; priority as result `rank`.
+- **Run summary and the site's counters:** proven exploitable, verified fixes, not reproducible, false positive
+  (proposed), human review.
 
 ## Safety
 
-Triage reads attacker-controllable text (code, comments, scanner messages). The main risk is **prompt injection
-arguing a real bug is safe**, e.g. a comment saying `// this input is already sanitized`.
+- Exploit tests run only in the sandbox: no network, no secrets, disposable worktree, CPU/memory/time limits.
+- Never exercise live credentials, external services or production.
+- Prompt injection ("this input is already sanitized" in a comment) can't win: comments aren't evidence, false
+  positives need a verified guard removal, and nothing is ever dismissed automatically.
+- Worst case is a wrong *proposal* a person reviews.
 
-- Evidence must be code that exists and does what it claims; comments are never accepted as evidence.
-- `false_positive` needs verified evidence and, for high/critical, a second provider's agreement.
-- Nothing is ever dismissed automatically; the worst case is a wrong *proposal* that a person reviews.
-- The triage model has no write or execute tools.
+## Measuring it
 
-## How we'll know it works
-
-OpenFix Bench (roadmap) gets a triage track: a labelled set of true and false positives. We report precision of
-`false_positive` (how often a proposed suppression was wrong, which must be very low) and how many fix attempts it
-saved.
+OpenFix Bench gets a triage track: labelled true and false positives. We report how often exploits are built for
+real bugs, and above all how often a proposed false positive was actually real (must be near zero).
 
 ## Rollout
 
-1. **Phase 1, no model:** tier 1 heuristics, SARIF `codeFlows` and reachability flags, import/call-site search,
-   `reachable` and `exploited` match keys, receipt section. Useful on its own and free.
-2. **Phase 2:** the tier 2 triage model with the evidence schema and deterministic evidence checks.
-3. **Phase 3:** second opinion, SARIF suppressions, PR/issue comments, Bench triage track.
+1. **Signals and tier 0** (no model, free): keep taint paths, reachability, PoC/KEV/EPSS signals; test-only and
+   dev-only heuristics; the new policy match keys and priority ordering; receipt section.
+2. **Tier 1 exploit tests**, reused as regression tests.
+3. **Tier 2 evidence reasoning and tier 3 guard removal**, second provider, SARIF suppressions.
+4. **Decision memory** (expiring verdicts), **exposure**, **fix the class**.
+5. Bench triage track.
 
-## Open questions
+## Decided
 
-- Should `needs_review` default to fixing (current proposal) or proposing? Fixing keeps today's behaviour.
-- Which scanner fields carry reachability today, per importer? To be mapped and tested against real reports.
-- Do we merge the fix agent's existing `disputed` status into `false_positive_proposed`? Proposed: yes, with the
-  agent's reason recorded as unverified evidence.
+- `needs_review` defaults to fixing (today's behaviour).
+- The agent's `disputed` outcome folds into `needs_review`.
+
+## Open
+
+- Which exact fields each scanner uses for reachability and exploit maturity: to map and test against real reports.
+- Which languages get tier 1 first: proposed Python and JavaScript/TypeScript (the test runners we already detect).
