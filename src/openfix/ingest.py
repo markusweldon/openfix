@@ -19,7 +19,18 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from .findings import Category, Finding, Location, Package, Severity, severity_from
+from .findings import (
+    MAX_TAINT_STEPS,
+    Category,
+    Epss,
+    Finding,
+    Location,
+    Package,
+    Severity,
+    Signals,
+    TaintStep,
+    severity_from,
+)
 from .redact import redact, redact_text
 
 MAX_INPUT_BYTES = 64 * 1024 * 1024
@@ -95,6 +106,171 @@ def _category_for(text: str, default: Category = Category.sast) -> Category:
     return default
 
 
+# --------------------------------------------------------------------------- signals (shared helpers)
+
+
+def _num(value: Any) -> float | None:
+    """A number from a tool field that may be a string ("0.00328", "0.16001e0") or missing."""
+    if value in (None, "") or isinstance(value, bool):
+        return None
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n == n and n >= 0 else None  # drop NaN and negatives (SARIF uses rank -1 for "unset")
+
+
+def _fraction(value: Any, scale: float) -> float | None:
+    """Normalise a score on a 0-``scale`` range to 0-1."""
+    n = _num(value)
+    return None if n is None else min(n / scale, 1.0)
+
+
+def _epss(probability: Any, percentile: Any, source: str) -> Epss | None:
+    """EPSS as 0-1. Tools mostly pass FIRST's raw 0-1 values through; a value above 1 is read as a percentage."""
+    prob = _num(probability)
+    if prob is None:
+        return None
+    pct = _num(percentile)
+    return Epss(
+        probability=min(prob / 100 if prob > 1 else prob, 1.0),
+        percentile=None if pct is None else min(pct / 100 if pct > 1 else pct, 1.0),
+        source=source,
+    )
+
+
+CONFIDENCE_WORDS = {"very-high": "high", "high": "high", "medium": "medium", "low": "low"}
+
+
+def _confidence(value: Any) -> Any:
+    return CONFIDENCE_WORDS.get(str(value or "").strip().lower())
+
+
+def _step(path: Any, line: Any = None, column: Any = None, snippet: Any = None, note: Any = None) -> TaintStep | None:
+    rel = _rel(path)
+    if not rel:
+        return None
+    return TaintStep(
+        path=rel,
+        line=line if isinstance(line, int) else None,
+        column=column if isinstance(column, int) else None,
+        snippet=redact_text(str(snippet))[:500] if snippet else None,
+        note=redact_text(str(note))[:200] if note else None,
+    )
+
+
+def _sarif_taint_path(result: dict[str, Any]) -> list[TaintStep]:
+    """The first thread flow of the first code flow: the source-to-sink path (CodeQL, Semgrep, Snyk Code)."""
+    for flow in result.get("codeFlows") or []:
+        for thread in (flow or {}).get("threadFlows") or []:
+            steps = []
+            for tfl in (thread or {}).get("locations") or []:
+                loc = (tfl or {}).get("location") or {}
+                phys = loc.get("physicalLocation") or {}
+                region = phys.get("region") or {}
+                step = _step(
+                    (phys.get("artifactLocation") or {}).get("uri"),
+                    region.get("startLine"),
+                    region.get("startColumn"),
+                    (region.get("snippet") or {}).get("text"),
+                    (loc.get("message") or {}).get("text"),
+                )
+                if step:
+                    steps.append(step)
+            if steps:
+                return steps[:MAX_TAINT_STEPS]
+    return []
+
+
+def _sarif_suppressed(result: dict[str, Any]) -> bool | None:
+    """SARIF ``suppressions``: absent means the tool didn't say; an empty list means "not suppressed".
+
+    A suppression without a status counts as accepted (SARIF 2.1.0 section 3.35.3); ``underReview`` and
+    ``rejected`` don't suppress anything yet.
+    """
+    sups = result.get("suppressions")
+    if not isinstance(sups, list):
+        return None
+    return any(isinstance(x, dict) and x.get("status", "accepted") == "accepted" for x in sups)
+
+
+def _semgrep_step(lc: Any) -> TaintStep | None:
+    """A Semgrep ``loc_and_content`` ([location, code]) or ``match_intermediate_var`` ({location, content})."""
+    if isinstance(lc, dict):
+        loc, content = lc.get("location") or {}, lc.get("content")
+    elif isinstance(lc, list) and len(lc) == 2 and isinstance(lc[0], dict):
+        loc, content = lc
+    else:
+        return None
+    start = loc.get("start") or {}
+    return _step(loc.get("path"), start.get("line"), start.get("col"), content)
+
+
+def _semgrep_trace(trace: Any, sink: bool) -> list[TaintStep]:
+    """Flatten a Semgrep ``match_call_trace``: ["CliLoc", lc] or ["CliCall", [lc, vars, inner]].
+
+    For a source, the flow runs from the innermost source out to the call site; for a sink, from the call site in.
+    """
+    if not (isinstance(trace, list) and len(trace) == 2):
+        return []
+    tag, body = trace
+    if tag == "CliLoc":
+        step = _semgrep_step(body)
+        return [step] if step else []
+    if tag == "CliCall" and isinstance(body, list) and len(body) == 3:
+        call = [x for x in [_semgrep_step(body[0])] if x]
+        middle = [x for x in map(_semgrep_step, body[1] or []) if x]
+        inner = _semgrep_trace(body[2], sink)
+        return call + middle + inner if sink else inner + middle + call
+    step = _semgrep_step(trace)  # older Semgrep: a bare [location, code]
+    return [step] if step else []
+
+
+def _semgrep_taint_path(trace: Any) -> list[TaintStep]:
+    if not isinstance(trace, dict):
+        return []
+    steps = _semgrep_trace(trace.get("taint_source"), sink=False)
+    steps += [x for x in map(_semgrep_step, trace.get("intermediate_vars") or []) if x]
+    steps += _semgrep_trace(trace.get("taint_sink"), sink=True)
+    return steps[:MAX_TAINT_STEPS]
+
+
+# Semgrep Supply Chain ``sca_info.kind`` -> (reachability, relationship)
+SEMGREP_SCA_KINDS: dict[str, tuple[str, str | None]] = {
+    "DirectReachable": ("reachable", "direct"),
+    "TransitiveReachable": ("reachable", "transitive"),
+    "TransitiveUnreachable": ("unreachable", "transitive"),
+    "TransitiveUndetermined": ("unknown", "transitive"),
+    "LockfileOnlyMatch": ("unknown", None),  # rule has no code pattern: nothing was checked
+}
+RELATIONSHIPS = {"direct": "direct", "transitive": "transitive"}
+
+# Snyk / CVSS exploit-maturity words -> exploit_maturity
+EXPLOIT_WORDS = {
+    "high": "mature",
+    "functional": "mature",
+    "attacked": "mature",  # CVSS v4
+    "proof of concept": "poc",
+    "proof-of-concept": "poc",
+    "unproven": "none",
+    "unreported": "none",  # CVSS v4
+    "no known exploit": "none",
+    "not defined": "unknown",
+}
+
+# Trivy ``Status`` -> fix_status (trivy-db pkg/types/status.go)
+TRIVY_FIX_STATUS = {
+    "fixed": "available",
+    "affected": "no_fix",
+    "will_not_fix": "no_fix",
+    "fix_deferred": "no_fix",
+    "end_of_life": "no_fix",
+}
+
+# GitHub code scanning file classifications, most specific first
+GITHUB_FILE_CLASSES = ["test", "generated", "library", "source"]
+
+
 # --------------------------------------------------------------------------- SARIF
 
 
@@ -126,6 +302,17 @@ def parse_sarif(doc: dict[str, Any]) -> list[Finding]:
             explicit = str(props.get("category", "")).lower()
             if explicit in Category.__members__:
                 category = Category(explicit)
+            rank = _fraction(result.get("rank"), 100)
+            priority = _fraction(props.get("priorityScore"), 1000)  # Snyk Code
+            signals = Signals(
+                taint_path=_sarif_taint_path(result),
+                vendor_priority=priority if priority is not None else rank,
+                vendor_priority_source=(
+                    f"{tool} priorityScore" if priority is not None else f"{tool} rank" if rank is not None else None
+                ),
+                scanner_confidence=_confidence(props.get("precision") or props.get("confidence")),
+                suppressed=_sarif_suppressed(result),
+            )
             pkg = None
             if category is Category.sca and props.get("packageName"):
                 pkg = Package(name=props["packageName"], version=props.get("packageVersion"))
@@ -149,6 +336,7 @@ def parse_sarif(doc: dict[str, Any]) -> list[Finding]:
                     else None,
                     package=pkg,
                     help_uri=rule.get("helpUri"),
+                    signals=signals,
                     source_format="sarif",
                     raw=redact(result),
                 )
@@ -159,6 +347,44 @@ def parse_sarif(doc: dict[str, Any]) -> list[Finding]:
 # --------------------------------------------------------------------------- Semgrep JSON
 
 
+def _semgrep_signals(extra: dict[str, Any]) -> tuple[Signals, Package | None]:
+    meta = extra.get("metadata") or {}
+    data: dict[str, Any] = {
+        "taint_path": _semgrep_taint_path(extra.get("dataflow_trace")),
+        "scanner_confidence": _confidence(meta.get("confidence")),
+        "suppressed": extra["is_ignored"] if isinstance(extra.get("is_ignored"), bool) else None,
+        "secret_validity": {"CONFIRMED_VALID": "valid", "CONFIRMED_INVALID": "invalid"}.get(
+            str(extra.get("validation_state")), "unknown"
+        ),
+    }
+    pkg = None
+    sca = extra.get("sca_info")
+    if isinstance(sca, dict):  # Semgrep Supply Chain
+        found = (sca.get("dependency_match") or {}).get("found_dependency") or {}
+        kind = sca.get("kind")
+        kind_name, payload = (kind[0], kind[1]) if isinstance(kind, list) and len(kind) == 2 else (kind, None)
+        rel: str | None
+        if kind_name in SEMGREP_SCA_KINDS:
+            reach, rel = SEMGREP_SCA_KINDS[kind_name]
+            rel = rel or RELATIONSHIPS.get(str(payload))
+        else:  # older Semgrep: only the boolean, which means something only for rules with a code pattern
+            reach = (
+                "reachable" if sca.get("reachable") else "unreachable" if sca.get("reachability_rule") else "unknown"
+            )
+            rel = None
+        data["reachability"] = reach
+        data["reachability_source"] = "semgrep" if reach != "unknown" else None
+        data["dependency_relationship"] = rel or RELATIONSHIPS.get(str(found.get("transitivity")), "unknown")
+        if found.get("package"):
+            pkg = Package(
+                name=found["package"],
+                version=found.get("version"),
+                ecosystem=found.get("ecosystem"),
+                manifest=_rel(found.get("manifest_path")),
+            )
+    return Signals.model_validate(data), pkg
+
+
 def parse_semgrep(doc: dict[str, Any]) -> list[Finding]:
     out = []
     for r in doc.get("results") or []:
@@ -166,6 +392,10 @@ def parse_semgrep(doc: dict[str, Any]) -> list[Finding]:
         meta = extra.get("metadata") or {}
         rule_id = r.get("check_id") or "semgrep"
         msg = extra.get("message") or ""
+        category = _category_for(" ".join([rule_id, str(meta.get("category", ""))]))
+        signals, pkg = _semgrep_signals(extra)
+        if pkg:
+            category = Category.sca
         out.append(
             Finding(
                 tool="semgrep",
@@ -173,16 +403,18 @@ def parse_semgrep(doc: dict[str, Any]) -> list[Finding]:
                 title=msg.split("\n")[0][:160] or rule_id,
                 message=msg,
                 severity=severity_from(meta.get("impact") or extra.get("severity")),
-                category=_category_for(" ".join([rule_id, str(meta.get("category", ""))])),
+                category=category,
                 cwe=_cwes(meta.get("cwe")),
-                advisories=_advisories(meta.get("references")),
+                advisories=_advisories(meta.get("references"), meta.get("sca-vuln-database-identifier")),
                 location=Location(
                     path=_rel(r.get("path")) or "",
                     start_line=(r.get("start") or {}).get("line"),
                     end_line=(r.get("end") or {}).get("line"),
                     snippet=redact_text(extra["lines"]) if extra.get("lines") else None,
                 ),
+                package=pkg,
                 help_uri=meta.get("source"),
+                signals=signals,
                 source_format="semgrep-json",
                 raw=redact(r),
             )
@@ -191,6 +423,36 @@ def parse_semgrep(doc: dict[str, Any]) -> list[Finding]:
 
 
 # --------------------------------------------------------------------------- Snyk Open Source
+
+
+def _snyk_signals(v: dict[str, Any], fixed: list[str]) -> Signals:
+    levels = [x for x in (v.get("exploitDetails") or {}).get("maturityLevels") or [] if isinstance(x, dict)]
+    levels.sort(key=lambda x: x.get("type") != "primary")  # the primary rating wins
+    word = next((x["level"] for x in levels if x.get("level")), None) or v.get("exploit")
+    reach = {"reachable": "reachable", "no-path-found": "unreachable"}.get(str(v.get("reachability")), "unknown")
+    path = v.get("from") or []
+    epss = v.get("epssDetails") or {}
+    risk = _fraction(v.get("riskScore"), 1000)
+    if fixed or v.get("isUpgradable"):
+        fix_status = "available"
+    elif isinstance(v.get("fixedIn"), list):  # Snyk looked and found no fixed version
+        fix_status = "no_fix"
+    else:
+        fix_status = "unknown"
+    return Signals.model_validate(
+        {
+            "reachability": reach,
+            "reachability_source": "snyk" if reach != "unknown" else None,
+            "exploit_maturity": EXPLOIT_WORDS.get(str(word or "").strip().lower(), "unknown"),
+            "epss": _epss(epss.get("probability"), epss.get("percentile"), "snyk"),
+            "vendor_priority": risk,
+            "vendor_priority_source": "snyk riskScore" if risk is not None else None,
+            # ``from`` is [project, direct dependency, ..., this package]
+            "dependency_relationship": "direct" if len(path) == 2 else "transitive" if len(path) > 2 else "unknown",
+            "fix_status": fix_status,
+            "malicious": v["malicious"] if isinstance(v.get("malicious"), bool) else None,
+        }
+    )
 
 
 def parse_snyk(doc: Any) -> list[Finding]:
@@ -202,6 +464,7 @@ def parse_snyk(doc: Any) -> list[Finding]:
         for v in project.get("vulnerabilities") or []:
             ids = v.get("identifiers") or {}
             fixed = [str(x) for x in v.get("fixedIn") or []]
+            signals = _snyk_signals(v, fixed)
             out.append(
                 Finding(
                     tool="snyk",
@@ -220,6 +483,7 @@ def parse_snyk(doc: Any) -> list[Finding]:
                         fixed_versions=fixed,
                         manifest=_rel(manifest),
                     ),
+                    signals=signals,
                     source_format="snyk-json",
                     raw=redact({k: v.get(k) for k in ("id", "from", "upgradePath", "isUpgradable", "isPatchable")}),
                 )
@@ -255,9 +519,19 @@ def parse_trivy(doc: dict[str, Any]) -> list[Finding]:
                         manifest=target,
                     ),
                     help_uri=v.get("PrimaryURL"),
+                    signals=Signals.model_validate(
+                        {
+                            "fix_status": TRIVY_FIX_STATUS.get(
+                                str(v.get("Status") or "").lower(), "available" if fixed else "unknown"
+                            )
+                        }
+                    ),
                     source_format="trivy-json",
                     raw=redact(
-                        {k: v.get(k) for k in ("VulnerabilityID", "PkgName", "InstalledVersion", "FixedVersion")}
+                        {
+                            k: v.get(k)
+                            for k in ("VulnerabilityID", "PkgName", "InstalledVersion", "FixedVersion", "Status")
+                        }
                     ),
                 )
             )
@@ -319,9 +593,18 @@ def parse_osv(doc: dict[str, Any]) -> list[Finding]:
             groups = p.get("groups") or []
             for v in p.get("vulnerabilities") or []:
                 score = None
+                reach = "unknown"
                 for g in groups:
                     if v.get("id") in (g.get("ids") or []):
                         score = g.get("max_severity")
+                        # Call analysis only writes an entry where it ran (Go by default; Rust and JARs opt-in).
+                        analysis = g.get("experimental_analysis") or {}
+                        calls = [a.get("called") for i, a in analysis.items() if i in g["ids"] and isinstance(a, dict)]
+                        if True in calls:
+                            reach = "reachable"
+                        elif False in calls:
+                            reach = "unreachable"
+                fixed = _osv_fixed(v, pkg.get("name") or "")
                 sev_word = (v.get("database_specific") or {}).get("severity")
                 out.append(
                     Finding(
@@ -338,8 +621,15 @@ def parse_osv(doc: dict[str, Any]) -> list[Finding]:
                             name=pkg.get("name") or "unknown",
                             version=pkg.get("version"),
                             ecosystem=(pkg.get("ecosystem") or "").lower() or None,
-                            fixed_versions=_osv_fixed(v, pkg.get("name") or ""),
+                            fixed_versions=fixed,
                             manifest=manifest,
+                        ),
+                        signals=Signals.model_validate(
+                            {
+                                "reachability": reach,
+                                "reachability_source": "osv-scanner" if reach != "unknown" else None,
+                                "fix_status": "available" if fixed else "unknown",
+                            }
                         ),
                         source_format="osv-json",
                         raw={"id": v.get("id"), "aliases": v.get("aliases")},
@@ -377,6 +667,8 @@ def parse_github_code_scanning(doc: list[dict[str, Any]]) -> list[Finding]:
         inst = a.get("most_recent_instance") or {}
         loc = inst.get("location") or {}
         tool = (a.get("tool") or {}).get("name") or "github-code-scanning"
+        classes = [str(c).lower() for c in inst.get("classifications") or []]
+        file_class = next((c for c in GITHUB_FILE_CLASSES if c in classes), None)
         out.append(
             Finding(
                 tool=tool,
@@ -390,6 +682,7 @@ def parse_github_code_scanning(doc: list[dict[str, Any]]) -> list[Finding]:
                     path=_rel(loc.get("path")) or "", start_line=loc.get("start_line"), end_line=loc.get("end_line")
                 ),
                 help_uri=a.get("html_url"),
+                signals=Signals.model_validate({"file_class": file_class}),
                 source_format="github-code-scanning",
                 raw=redact({"number": a.get("number"), "state": a.get("state"), "commit_sha": inst.get("commit_sha")}),
             )
@@ -406,6 +699,23 @@ def parse_dependabot(doc: list[dict[str, Any]]) -> list[Finding]:
         dep = a.get("dependency") or {}
         patched = (vuln.get("first_patched_version") or {}).get("identifier")
         manifest = _rel(dep.get("manifest_path"))
+        verdict = str((a.get("reachability") or {}).get("verdict") or "")
+        reach = {"reachable": "reachable", "unreachable": "unreachable"}.get(verdict, "unknown")
+        epss = adv.get("epss") or {}
+        if isinstance(epss, list):  # some advisory payloads wrap it in a list
+            epss = epss[0] if epss and isinstance(epss[0], dict) else {}
+        signals = Signals.model_validate(
+            {
+                "reachability": reach,
+                "reachability_source": "dependabot" if reach != "unknown" else None,
+                "epss": _epss(epss.get("percentage"), epss.get("percentile"), "dependabot"),
+                "dependency_scope": {"runtime": "runtime", "development": "development"}.get(
+                    str(dep.get("scope")), "unknown"
+                ),
+                "dependency_relationship": RELATIONSHIPS.get(str(dep.get("relationship")), "unknown"),
+                "fix_status": "available" if patched else "unknown",
+            }
+        )
         out.append(
             Finding(
                 tool="dependabot",
@@ -425,6 +735,7 @@ def parse_dependabot(doc: list[dict[str, Any]]) -> list[Finding]:
                     manifest=manifest,
                 ),
                 help_uri=a.get("html_url"),
+                signals=signals,
                 source_format="github-dependabot",
                 raw={"number": a.get("number"), "vulnerable_version_range": vuln.get("vulnerable_version_range")},
             )

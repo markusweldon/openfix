@@ -1,6 +1,7 @@
 # Research: what each scanner tells us, and what OpenFix keeps
 
-Status: **research for triage phase 1** (see [`triage.md`](triage.md), "Step 0: keep every signal we're given").
+Status: **implemented** for the eight importers (triage phase 1, step 1). See [`triage.md`](triage.md), "Step 0: keep
+every signal we're given". Tests: `tests/test_signals.py`.
 
 Every field below was checked against the vendor's **own schema, source code or sample reports**, not
 third-party summaries. Sources are listed per scanner. Field names can change between versions, so each mapping
@@ -23,8 +24,8 @@ All eight importers keep the basics (rule, location, severity, CWE, advisories, 
 | **Trivy** (JSON) | — | — | — | — | — | — | — | `Status` (fix status) |
 | **Gitleaks** (JSON) | — | — | — | — | — | — | — | (no live-validity check) |
 
-✅ = the scanner provides it; **today OpenFix drops every ✅ in this table.** Gaps (—) are filled from CVErdict
-(KEV, EPSS, PoC signals for any CVE) and from OpenFix's own tier 0 checks.
+✅ = the scanner provides it; OpenFix now keeps every ✅ in this table in `Finding.signals`. Gaps (—) are filled
+from CVErdict (KEV, EPSS, PoC signals for any CVE) and from OpenFix's own tier 0 checks (next).
 
 ## Per scanner
 
@@ -36,7 +37,8 @@ Per vulnerability in `vulnerabilities[]`:
 |---|---|---|
 | `reachability` | `"reachable"`, `"no-path-found"` | reachability (`no-path-found` → `unreachable`, never "safe") |
 | `exploit` | `"High"`, `"Functional"`, `"Proof of Concept"`, `"Not Defined"` (CVSS exploit-maturity terms) | exploit maturity: High/Functional → `mature`, Proof of Concept → `poc`, Not Defined → `unknown` |
-| `exploitDetails.maturityLevels[]` | `{format: CVSSv4 \| CVSSv3, type: primary \| secondary, level}` | exploit maturity (prefer `primary`) |
+| `exploitDetails.maturityLevels[]` | `{format: CVSSv4 \| CVSSv3, type: primary \| secondary, level}`; levels also include CVSS v4 `attacked`, `unreported` and v3 `unproven` | exploit maturity (prefer `primary`; `attacked` → `mature`, `unreported` / `unproven` → `none`) |
+| `from` | `[project, direct dep, ..., package]` | direct (length 2) vs transitive |
 | `epssDetails` | `{probability: "0.00328", percentile: "0.55188", modelVersion}` (strings, 0–1) | EPSS |
 | `riskScore` | 0–1000 | vendor priority |
 | `malicious` | bool | **malicious package**: always top priority, never "propose" |
@@ -101,7 +103,7 @@ Source: GitHub REST API description,
 | `reachability.verdict` | `reachable`, `unreachable`, `potentially_reachable`, `unavailable` | reachability |
 | `dependency.scope` | `development`, `runtime` | **dev-only dependency** (tier 0) |
 | `dependency.relationship` | `direct`, `transitive`, `unknown`, `inconclusive` | direct vs transitive |
-| `security_advisory.epss` | `{percentage, percentile}` (**0–100**, unlike Snyk's 0–1) | EPSS |
+| `security_advisory.epss` | `{percentage, percentile}`. The schema allows 0–100, but GitHub's own examples carry FIRST's raw 0–1 values (`0.00045`, `"0.16001e0"`) | EPSS (values above 1 are read as percentages) |
 | `security_advisory.cvss_severities` | CVSS v3/v4 | severity |
 
 Today kept: number, vulnerable range. Source: GitHub REST API description (`dependabot-alert`,
@@ -144,15 +146,15 @@ Source: [gitleaks `report/finding.go`](https://github.com/gitleaks/gitleaks/blob
 | `exploit_maturity` | `mature` / `poc` / `none` / `unknown` | Snyk, CVErdict `x.poc` |
 | `known_exploited` | bool | CISA KEV via CVErdict |
 | `epss` | `{probability 0–1, percentile 0–1, source}` (normalised) | Snyk, Dependabot, CVErdict |
-| `vendor_priority` | 0–1 (normalised from 0–1000 or 0–100) + source | Snyk `riskScore` / `priorityScore`, SARIF `rank` |
+| `vendor_priority` | 0–1 (normalised from 0–1000 or 0–100) + source | Snyk `riskScore` / `priorityScore`, SARIF `rank` (`-1` = unset) |
 | `scanner_confidence` | `high` / `medium` / `low` | SARIF `precision`, Semgrep `metadata.confidence` |
 | `dependency_scope` | `runtime` / `development` / `unknown` | Dependabot |
-| `dependency_relationship` | `direct` / `transitive` / `unknown` | Dependabot, Semgrep `sca_info.kind` |
+| `dependency_relationship` | `direct` / `transitive` / `unknown` | Dependabot, Semgrep `sca_info`, Snyk `from` |
 | `file_class` | `source` / `test` / `generated` / `library` / `docs` | GitHub classifications, tier 0 paths (`docs` from paths only) |
-| `fix_status` | `fixed` / `no_fix` / `unknown` | Trivy `Status`, Snyk `isUpgradable` |
+| `fix_status` | `available` / `no_fix` / `unknown` | Trivy `Status`, Snyk `fixedIn`, OSV ranges, Dependabot patched version |
 | `secret_validity` | `valid` / `invalid` / `unknown` | Semgrep `validation_state` |
 | `malicious` | bool | Snyk |
-| `suppressed_in_source` | bool | SARIF `suppressions`, Semgrep `is_ignored` |
+| `suppressed` | bool | SARIF `suppressions` (accepted only; Snyk Code ignores arrive here), Semgrep `is_ignored` |
 
 Rules: unknown stays `unknown`, never `false`. Signals are **untrusted input** like the rest of the report, so they
 inform priority and seed tests, but never dismiss a finding on their own.
@@ -160,13 +162,15 @@ inform priority and seed tests, but never dismiss a finding on their own.
 ## Gaps worth noting
 
 - **Reachability is mostly for dependencies.** For first-party code, the taint path is the useful signal.
-- **EPSS scales differ** (Snyk 0–1 strings, Dependabot 0–100 numbers). Normalise on ingest.
+- **EPSS arrives as strings or numbers**, and Dependabot's schema allows 0–100 although real values are 0–1.
+  OpenFix normalises to 0–1 on ingest.
 - **Trivy and Gitleaks carry no priority signals**; CVErdict fills KEV, EPSS and PoC for any CVE.
 - **TruffleHog** (not supported yet) reports whether a secret is verified live. Worth adding as an importer.
 
-## Next: phase 1 build
+## Phase 1 build
 
-1. Add `Finding.signals` and fill it in all eight importers, with tests using real sample reports (Snyk's
-   Apache-2.0 samples, and fixtures generated from each tool).
+1. ✅ `Finding.signals`, filled in all eight importers. Snyk mappings are tested against Snyk's own sample reports
+   (`tests/fixtures/snyk`, Apache-2.0); the others against payloads shaped after each vendor's published schema.
+   The taint path is also shown to the fix agent.
 2. Join CVErdict data (KEV, EPSS, PoC) by CVE.
 3. Tier 0 checks, the new policy match keys (`reachable`, `exploited`, `exposure`, ...) and priority ordering.
