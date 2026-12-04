@@ -194,8 +194,9 @@ real bugs, and above all how often a proposed false positive was actually real (
 
 1. **Signals and tier 0** (no model, free): keep taint paths, reachability, PoC/KEV/EPSS signals ✅; test-only,
    dev-only and never-imported checks ✅; the new policy match keys and priority ordering ✅; KEV and EPSS for
-   every CVE from CVErdict ✅; receipt section.
-2. **Tier 1 exploit tests**, reused as regression tests.
+   every CVE from CVErdict ✅; receipt section ✅.
+2. **Tier 1 exploit tests**, reused as regression tests ✅ (Python and JavaScript/TypeScript; off by default until
+   Bench measures it).
 3. **Tier 2 evidence reasoning and tier 3 guard removal**, second provider, SARIF suppressions.
 4. **Decision memory** (expiring verdicts), **exposure**, **fix the class**.
 5. Bench triage track.
@@ -208,4 +209,4 @@ real bugs, and above all how often a proposed false positive was actually real (
 ## Open
 
 - Which exact fields each scanner uses for reachability and exploit maturity: to map and test against real reports.
-- Which languages get tier 1 first: proposed Python and JavaScript/TypeScript (the test runners we already detect).
+- Tier 1 languages after Python and JavaScript/TypeScript: Go and Java next, with their test runners.

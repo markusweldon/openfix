@@ -58,6 +58,7 @@ reported as unreachable, never ones it didn't analyse.
 | `exploit` | `mature`, `poc`, `none`: exploit maturity reported by the scanner |
 | `min_epss` | EPSS exploit probability at least this (0–1) |
 | `exploited` | `true`: exploited in the wild (CISA KEV, ENISA EU KEV, CIRCL, CISA SSVC, the vendor), from CVErdict |
+| `proven` | `true`: an OpenFix exploit test demonstrated it on this code (needs `triage.exploit_tests`, below) |
 | `malicious` | `true`: a known malicious package |
 | `suppressed` | `true`: already suppressed (`nosemgrep`, a SARIF suppression, a Snyk ignore) |
 
@@ -112,6 +113,38 @@ triage:
   cverdict: true
 ```
 
+### Exploit tests (tier 1)
+
+With `exploit_tests` on, OpenFix tries to **prove** a code finding before fixing it. A model writes one test that
+attacks the vulnerable code through its real entry point and asserts the safe behaviour, so it fails while the
+vulnerability exists. OpenFix, not the model, decides whether that proves anything:
+
+- The suite must pass on the original code without the new test.
+- With the test, it must fail in that test, **on an assertion**: an import, syntax or collection error proves nothing,
+  and so does a test that never touches the vulnerable file or asserts something false regardless of the code.
+- The model can only **create new test files**, at most two. It cannot change the code under test or existing tests.
+  It works in the same sandbox as fixes, with no shell and no network, and the exploit must be harmless: markers in
+  a temporary directory, never real damage.
+
+If the test proves the finding, its verdict is `proven_exploitable` and the `proven` key matches it; the policy is
+decided again, so a rule like `match: { proven: true }` can send it straight to a pull request. **The same test then
+becomes the fix's regression test**: the fix agent can read it but not change it, and must make it pass. When the
+`regression_test` check passes on that test, the receipt records the proof as confirmed by the fix.
+
+If no exploit can be built, the test is deleted and **nothing is dismissed**: the finding is fixed exactly as
+without tier 1, and the receipt says why there was no proof. For now this runs for Python and JavaScript/TypeScript
+code findings in projects with a test command; dependency findings keep their deterministic upgrade.
+
+```yaml
+triage:
+  exploit_tests: true
+  model: anthropic:claude-haiku-5-5   # optional: a cheaper model for the exploit stage; defaults to the fix author
+  max_turns: 15
+  max_usd: 0.75                       # per finding, on top of the fix budget
+```
+
+It is off by default until OpenFix Bench measures how often it builds exploits for real bugs.
+
 ### Order
 
 `plan` and `fix` work through findings most urgent first, so budgets go to what matters:
@@ -130,8 +163,9 @@ Within each group: severity, then reachable before unknown, then EPSS, then the 
 2. `info` → **skip**
 3. `iac`, `container` → **propose**
 4. `**/auth/**`, `**/crypto/**`, `**/*crypt*`, `**/iam/**`, `**/payment*/**` → **propose**
-5. `sca` → **autofix**
-6. `sast` at `low` or above → **autofix**
+5. `sast` only in test, example or docs files → **propose**
+6. `sca` → **autofix**
+7. `sast` at `low` or above → **autofix**
 
 ## Guards
 

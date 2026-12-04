@@ -53,6 +53,7 @@ class Workspace:
     scan_runs: int = 0
     submission: Submission | None = None
     log: list[dict[str, Any]] = field(default_factory=list)
+    locked: set[str] = field(default_factory=set)  # paths the agent may read but not change (e.g. the exploit test)
 
     # ----------------------------------------------------------- path safety
 
@@ -81,6 +82,8 @@ class Workspace:
         rel = self.relpath(target)
         if self.policy.is_protected(rel):
             raise ToolRefused(f"{rel} is protected by policy (guards.protected_paths) and cannot be modified")
+        if rel in self.locked:
+            raise ToolRefused(f"{rel} is the exploit test that proved this finding; make it pass, don't change it")
         if target.is_symlink():
             raise ToolRefused(f"{rel} is a symlink; OpenFix does not write through symlinks")
         g = self.policy.guards
@@ -219,6 +222,8 @@ class Workspace:
             raise ToolRefused(
                 f"the change is {lines} lines; policy allows {self.policy.guards.max_lines_changed}. Make it smaller."
             )
+        if not regression_test and self.locked:
+            regression_test = sorted(self.locked)[0]  # the exploit test is the regression test
         if regression_test:
             rt = self.resolve(regression_test)
             if not rt.is_file():
@@ -235,9 +240,12 @@ class Workspace:
 
     # ----------------------------------------------------------- dispatch
 
+    def tool_names(self) -> set[str]:
+        return TOOL_NAMES
+
     def call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:
         fn = getattr(self, f"t_{name}", None)
-        if fn is None or name not in TOOL_NAMES:
+        if fn is None or name not in self.tool_names():
             return f"Unknown tool {name}", True
         if "_invalid" in args:
             return "Tool arguments were not valid JSON; try again.", True

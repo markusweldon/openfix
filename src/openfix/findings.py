@@ -100,6 +100,7 @@ class Signals(BaseModel):
     file_class: FileClass | None = None
     fix_status: FixStatus = "unknown"
     secret_validity: SecretValidity = "unknown"  # noqa: S105 - a status word, not a secret
+    proven: bool | None = None  # an exploit test written by OpenFix fails on the current code (tier 1)
     malicious: bool | None = None
     suppressed: bool | None = None  # a nosemgrep comment, SARIF suppression or platform ignore
 
