@@ -14,6 +14,8 @@
 
 OpenFix reads the reports your scanners already produce: Semgrep, CodeQL, Snyk, Trivy, OSV-Scanner, Gitleaks, Dependabot, or anything that writes SARIF. A policy file decides which findings may be fixed. The model you choose writes a minimal patch in a throwaway checkout, and OpenFix then **checks the patch without trusting the model**. A fix only counts when the scanner, your tests and a new regression test all agree.
 
+Before anything is fixed, OpenFix **triages**. Findings exploited in the wild, with a public exploit or a reachable path go first. Code that only lives in tests or docs, dev-only dependencies and packages you never import go last. With exploit tests on, a model can **prove** a finding is real before it's fixed, and that proof becomes the fix's regression test.
+
 Every fix comes with a **receipt**: a signed, re-checkable record of what changed, why it was allowed, which model wrote it and what proved it works.
 
 <br>
@@ -79,6 +81,20 @@ CLI and GitHub Action. SARIF in and SARIF out (with `fixes[]`). in-toto receipts
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+### 🎯 Exploited first
+Every CVE gets exploitation evidence (CISA KEV and other exploited lists, public exploits, EPSS) from [CVErdict](https://cverdict.dev)'s open data, without sending a CVE ID anywhere. Reachability and taint paths from your scanners are kept. The most urgent work goes first.
+
+</td>
+<td valign="top">
+
+### 🧪 Proof it's real
+Opt in and a model writes an exploit test before the fix. OpenFix checks that it fails on the original code for the right reason, marks the finding **proven exploitable**, and makes that test the fix's regression test. No proof never means dismissed.
+
+</td>
+</tr>
 </table>
 
 <img alt="OpenFix security model. Untrusted inputs: scanner reports, handled as data with secrets redacted; repository code, which may hold prompt injection or malicious tests; and model output, which can only call the listed tools. Inside a disposable git worktree, the model can read and search files, edit files, run tests and rescan, and submit or give up, but has no shell, network or git, no paths outside the checkout, no protected paths and no writes past size limits. Tests run in a Docker sandbox: no network, a fresh container per command, all capabilities dropped, no-new-privileges, memory, CPU and process limits, and your user id rather than root. The only way out: code verifies, then a draft PR for verified autofix findings, then a person merges. Secrets stay outside: API keys never enter the sandbox, the prompts or the receipts." src="docs/assets/security-dark.svg" width="100%">
@@ -130,11 +146,12 @@ CI runs this same flow on every push.
 | # | Stage | What happens |
 |:-:|---|---|
 | 1 | **Ingest** | Reports are detected and normalized into one finding model. Secret values are redacted and finding ids are sanitized, because reports are untrusted input. |
-| 2 | **Policy** | The first matching rule in `openfix.yaml` decides `autofix`, `propose` or `skip`, and guards and budgets are applied. |
-| 3 | **Reproduce** | A fresh scan of the original code must still report the finding. If it doesn't, the finding is dropped. |
-| 4 | **Fix** | The model works in a disposable git worktree through a small set of policy-checked tools. Your checkout is never touched. |
-| 5 | **Verify** | The checks below run independently of the agent. |
-| 6 | **Ship** | OpenFix writes `patch.diff`, `receipt.json` and SARIF `fixes[]`. A verified `autofix` can become a draft PR. |
+| 2 | **Triage** | Scanner signals are kept, free checks and exploitation evidence are added, and findings are ordered most urgent first. |
+| 3 | **Policy** | The first matching rule in `openfix.yaml` decides `autofix`, `propose` or `skip`, and guards and budgets are applied. |
+| 4 | **Reproduce** | A fresh scan of the original code must still report the finding. If it doesn't, the finding is dropped. With exploit tests on, a model also tries to prove it. |
+| 5 | **Fix** | The model works in a disposable git worktree through a small set of policy-checked tools. Your checkout is never touched. |
+| 6 | **Verify** | The checks below run independently of the agent. |
+| 7 | **Ship** | OpenFix writes `patch.diff`, `receipt.json` and SARIF `fixes[]`. A verified `autofix` can become a draft PR. |
 
 ### The checks
 
@@ -144,8 +161,20 @@ CI runs this same flow on every push.
 |---|---|
 | **Rescan** | The scanner reports the finding on the original code, **and** doesn't report it (or anything new) on the patched code. |
 | **Tests** | Your test suite does no worse on the patched code than on the original. |
-| **Regression test** | The test the agent added **fails on the original code and passes with the fix**, so it actually exercises the vulnerability. |
+| **Regression test** | The test the agent added **fails on the original code and passes with the fix**, so it actually exercises the vulnerability. When an exploit test proved the finding, that test is the regression test, and the fix can't change it. |
 | **Review** *(optional)* | A second model, ideally from another provider, reads the exact diff, looking for bypasses and behavior changes. |
+
+### Triage
+
+| Signal | Where it comes from |
+|---|---|
+| **Exploited in the wild**, exploit maturity, EPSS | Your scanner, then [CVErdict](https://cverdict.dev)'s open data for every CVE. Its tables are downloaded whole or by hash shard, so no CVE ID leaves your machine. `--offline` turns it off. |
+| **Reachability**, taint path, fix status | Snyk, Semgrep, CodeQL, Trivy and SARIF, as reported. The taint path is handed to the model. |
+| **Test, example, docs, generated or vendored code** | The file path. |
+| **Dev-only dependency**, **never imported** | Your lockfile and manifests (npm, Python), and a search for imports (npm, Go). |
+| **Proven exploitable** | An exploit test that fails on the original code, written by a model and checked by OpenFix (`triage: { exploit_tests: true }`). |
+
+`openfix plan` lists findings most urgent first, with the reasons. Every signal is also a policy key, so you can write rules like `match: { exploited: true }` or `match: { proven: true }`. Signals set the order and feed your policy; they never dismiss a finding. Details: [docs/policy.md](docs/policy.md#triage-signals).
 
 ### The receipt
 
@@ -164,6 +193,10 @@ openfix receipt verify .openfix/runs/<timestamp>/<finding-id> --repo .
 rules:
   - match: { category: [secrets] }
     action: skip                       # rotate credentials; don't just delete them from code
+  - match: { exploited: true }
+    action: autofix                    # exploited in the wild: straight to a draft PR once verified
+  - match: { category: [sast], file_class: [test, example, docs] }
+    action: propose                    # code that never ships goes to a human
   - match: { path: ["**/auth/**", "**/payment*/**"] }
     action: propose                    # patch + receipt for a human, no PR
   - match: { category: [sast, sca], min_severity: medium }
@@ -179,6 +212,8 @@ models:
 budgets: { max_turns: 40, max_usd_per_fix: 3.0, max_usd_per_run: 25.0 }
 verify:
   require: [rescan, tests, regression_test]
+triage:
+  exploit_tests: true                  # prove code findings with an exploit test first (off by default)
 ```
 
 Run `openfix init` to write a starter file. Full reference: [docs/policy.md](docs/policy.md).
@@ -248,8 +283,8 @@ Formats are detected automatically. Pass several reports at once and duplicate f
 | Command | |
 |---|---|
 | `openfix findings REPORT...` | Normalize and list findings (`--json` for OpenFix findings JSON) |
-| `openfix plan REPORT...` | Show the policy decision for each finding |
-| `openfix fix REPORT...` | Fix, verify and write receipts: `--model`, `--reviewer`, `--only`, `--max`, `--require`, `--sandbox`, `--open-prs`, `--sign` |
+| `openfix plan REPORT...` | Show the policy decision and priority for each finding, most urgent first (`--offline` skips CVErdict) |
+| `openfix fix REPORT...` | Fix, verify and write receipts: `--model`, `--reviewer`, `--only`, `--max`, `--require`, `--sandbox`, `--open-prs`, `--sign`, `--offline` |
 | `openfix receipt verify DIR` | Re-check a receipt's digests and that its patch still applies |
 | `openfix providers` | Supported providers and credential status |
 | `openfix init` | Write a starter `openfix.yaml` |
@@ -268,7 +303,7 @@ Formats are detected automatically. Pass several reports at once and duplicate f
 
 ## Status
 
-OpenFix 0.3 is **alpha**. The core pipeline (ingest, policy, agent, verification, receipts and PRs) is implemented and tested end to end against real scanners and test suites. Next on the [roadmap](ROADMAP.md): a public fix-rate benchmark across models, an MCP server, and GitLab support.
+OpenFix is **alpha**. The core pipeline (ingest, triage, policy, agent, verification, receipts and PRs) is implemented and tested end to end against real scanners and test suites. Next on the [roadmap](ROADMAP.md): OpenFix Bench, a public benchmark of verified fix rates and triage accuracy across models; grouped PRs; and an MCP server.
 
 Issues and pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability in OpenFix itself, see [SECURITY.md](SECURITY.md).
 

@@ -1,6 +1,23 @@
 # Roadmap
 
-## 0.4.1 (this release, alpha)
+## Unreleased: triage
+
+- **Signals kept from every scanner**: reachability, taint paths, exploit maturity, EPSS, fix status, dependency
+  scope, suppressions. The taint path is handed to the model
+- **Free checks**, no model or network: test, example, docs, generated and vendored code; dev-only dependencies
+  (npm, Python); direct dependencies the code never imports (npm, Go)
+- **Exploitation evidence for every CVE** from CVErdict's open data (exploited in the wild, public exploits, EPSS),
+  without sending a CVE ID; `--offline` to skip
+- **Most urgent first**: `plan` and `fix` order findings by exploitation, severity and reachability, with reasons in
+  `plan`, the summary and receipts
+- **Exploit tests** (`triage.exploit_tests`, off by default): a model writes a test that proves the finding on the
+  original code, OpenFix checks it, and it becomes the fix's locked regression test. Python and JavaScript/TypeScript
+- New policy keys: `reachable`, `imported`, `scope`, `relationship`, `file_class`, `exploit`, `min_epss`,
+  `exploited`, `proven`, `malicious`, `suppressed`
+- New default rule: code findings only in tests, examples or docs are proposed, not auto-fixed
+- Receipts and PR bodies get a triage section
+
+## 0.4.1 (alpha)
 
 - Also on npm as `openfix-cli`: `npx openfix-cli fix report.sarif` runs OpenFix through uvx or pipx, and each npm
   version runs the matching PyPI version
@@ -29,15 +46,16 @@
 
 ## Next
 
-1. **OpenFix Bench.** A public corpus of real vulnerable commits with known fixes, plus `openfix bench --model X`,
-   reporting the *verified* fix rate, cost per verified fix, and how often a fix was wrongly accepted. Published as
-   a leaderboard across providers.
-2. **MCP server.** Expose `plan`, `fix` and `receipt verify` as MCP tools, so any agent host can request a verified
+1. **OpenFix Bench.** A public corpus of real vulnerable commits with known fixes, plus known false positives, and
+   `openfix bench --model X`. It reports the *verified* fix rate, cost per verified fix, how often a fix was wrongly
+   accepted, and a triage track: how often exploit tests prove real bugs, and how often a finding called doubtful
+   was real. Published as a leaderboard across providers.
+2. **Grouping.** One PR per package or per root cause, and de-duplication of the same root cause across findings.
+3. **MCP server.** Expose `plan`, `fix` and `receipt verify` as MCP tools, so any agent host can request a verified
    fix.
-3. **GitLab and Bitbucket** merge requests; SARIF upload back to GitHub code scanning.
-4. **More deterministic fixers**: lockfile-aware upgrades for pnpm/yarn, Go modules, Maven/Gradle, Cargo, and
+4. **More triage**: a read-only evidence review for findings no exploit test could prove; proving a false positive by
+   removing the guard that blocks it; verdicts that expire when the code changes; exploit tests for Go and Java.
+5. **GitLab and Bitbucket** merge requests; SARIF upload back to GitHub code scanning.
+6. **More deterministic fixers**: lockfile-aware upgrades for pnpm/yarn, Go modules, Maven/Gradle, Cargo, and
    transitive overrides.
-5. **Grouping.** One PR per rule or per package, and de-duplication of the same root cause across findings.
-6. **Stronger isolation**: gVisor or Firecracker runners, and an egress allowlist for the setup step.
-7. **Exploit-oriented validation**: optional dynamic checks (a generated proof-of-concept request against a test
-   server) for web vulnerability classes.
+7. **Stronger isolation**: gVisor or Firecracker runners, and an egress allowlist for the setup step.
