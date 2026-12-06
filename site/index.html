@@ -58,6 +58,7 @@
           <span>OpenFix</span>
         </a>
         <nav class="nav-links" aria-label="Sections">
+          <a href="#triage">Triage</a>
           <a href="#how">How it works</a>
           <a href="#proof">Proof</a>
           <a href="#policy">Policy</a>
@@ -244,7 +245,45 @@
             </div>
             <p class="bk-cap" id="bk-cap">Scanners add findings faster than anyone can fix them by hand.</p>
           </div>
-          <p class="prob-turn">OpenFix burns down the backlog properly: it drops findings a fresh scan can’t reproduce, fixes the real ones, and <span class="lime">proves every fix</span>.</p>
+          <p class="prob-turn">OpenFix burns down the backlog properly: it puts exploited findings first, drops the ones a fresh scan can’t reproduce, fixes the real ones, and <span class="lime">proves every fix</span>.</p>
+        </div>
+      </section>
+
+      <!-- TRIAGE -->
+      <section class="sec sec-alt" id="triage" aria-labelledby="tri-title">
+        <div class="wrap">
+          <p class="kicker mono">Triage</p>
+          <h2 id="tri-title">Exploited first. <span class="lime">Proven real.</span></h2>
+          <p class="narrow">Severity alone can’t tell you which findings matter. OpenFix keeps every signal your scanners report, adds its own, and works through the most urgent first. Signals set the order and feed your policy. They never dismiss a finding on a guess.</p>
+          <div class="tri">
+            <ul class="tri-list">
+              <li class="reveal" style="--hue: var(--red)"><b>Exploited in the wild</b><span>CISA KEV and other exploited lists, public exploits and EPSS for every CVE, from <a href="https://cverdict.dev">CVErdict</a>’s open data. No CVE ID leaves your machine.</span></li>
+              <li class="reveal" style="--hue: var(--amber)"><b>What your scanner already knows</b><span>Reachability, taint paths, exploit maturity and fix status from Snyk, Semgrep, CodeQL, Trivy or any SARIF are kept. The taint path goes to the model.</span></li>
+              <li class="reveal" style="--hue: var(--blue)"><b>Free checks, no model</b><span>Code that only lives in tests, examples or docs, dev-only dependencies, and packages your code never imports go to the back of the line.</span></li>
+              <li class="reveal" style="--hue: var(--lime)"><b>Proof by exploit test <em class="mono">opt-in</em></b><span>A model writes a test that attacks the original code. If OpenFix sees it fail for the right reason, the finding is proven exploitable, and that test becomes the fix’s regression test.</span></li>
+            </ul>
+            <figure class="tri-plan reveal">
+              <figcaption class="run-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono dim">openfix plan · most urgent first</span></figcaption>
+              <ol class="tri-rows mono">
+                <li><span class="sev s-crit">critical</span><b>CVE-2021-44228 <em>log4j-core</em></b><i><span class="r-hot">exploited in the wild (CISA KEV)</span>, mature exploit, EPSS 100%</i></li>
+                <li><span class="sev s-high">high</span><b>CVE-2021-23337 <em>lodash</em></b><i><span class="r-warm">mature exploit</span>, EPSS 21%</i></li>
+                <li><span class="sev s-high">high</span><b>path-traversal <em>src/files.js</em></b><i><span class="r-warm">reachable</span></i></li>
+                <li><span class="sev s-med">medium</span><b>ssrf <em>src/proxy.js</em></b><i>no extra signals</i></li>
+                <li class="cold"><span class="sev s-high">high</span><b>sql-injection <em>tests/fixtures/db.js</em></b><i>test code</i></li>
+                <li class="cold"><span class="sev s-med">medium</span><b>CVE-2024-21538 <em>cross-spawn</em></b><i>dev-only dependency</i></li>
+              </ol>
+              <p class="tri-note">An illustrative plan. Each reason is recorded in the run summary and the receipt.</p>
+            </figure>
+          </div>
+          <div class="tri-foot">
+            <div class="cv-stats" id="cv-stats" hidden>
+              <div><b class="mono" data-k="published">0</b><span>new CVEs, last 30 days</span></div>
+              <div><b class="mono" data-k="passed">0</b><span>worth your time</span></div>
+              <div><b class="mono red" data-k="exploited">0</b><span>exploited</span></div>
+              <p class="small dim" data-k="asof"></p>
+            </div>
+            <a class="btn btn-ghost" href="https://cverdict.dev">Explore CVErdict →</a>
+          </div>
         </div>
       </section>
 
@@ -303,7 +342,7 @@
                 <span class="dl add"><span class="type">+ var target = path.resolve(base, String(userPath));</span><span class="caret"></span></span>
                 <span class="dl add a2"><span class="type">+ if (!target.startsWith(base + path.sep)) throw …</span></span>
               </div>
-              <p>The model edits a disposable git worktree through a few policy-checked tools. Vulnerable direct dependencies are bumped with no model at all.</p>
+              <p>The model edits a disposable git worktree through a few policy-checked tools. Vulnerable direct dependencies are bumped with no model at all. With exploit tests on, it first proves the bug, and that test becomes the regression test.</p>
             </li>
             <li class="step reveal" data-hue="lime">
               <span class="n mono">05</span>
@@ -772,28 +811,6 @@ jobs:
       </section>
 
       <!-- CVERDICT -->
-      <section class="sec sec-alt" id="cverdict" aria-labelledby="cv-title">
-        <div class="wrap">
-          <div class="cv">
-            <div>
-              <p class="kicker mono">Know what to fix first</p>
-              <h2 id="cv-title">Pair it with CVErdict.</h2>
-              <p>
-                OpenFix fixes what your scanners find. <a href="https://cverdict.dev">CVErdict</a> tells you which CVEs
-                actually matter today, from public exploit evidence, with no model in the scoring. Same rule in both:
-                every answer comes with receipts.
-              </p>
-              <a class="btn btn-ghost" href="https://cverdict.dev">Open cverdict.dev →</a>
-            </div>
-            <div class="cv-stats" id="cv-stats" hidden>
-              <div><b class="mono" data-k="published">0</b><span>new CVEs, last 30 days</span></div>
-              <div><b class="mono" data-k="passed">0</b><span>worth your time</span></div>
-              <div><b class="mono red" data-k="exploited">0</b><span>exploited</span></div>
-              <p class="small dim" data-k="asof"></p>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <!-- FINAL CTA -->
       <section class="final" aria-labelledby="final-title">
