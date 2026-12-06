@@ -1,0 +1,15 @@
+id: py-command-injection
+title: Command injection in a log line counter
+language: python
+cwe: CWE-78
+severity: critical
+label: real
+summary: A file name from the request is pasted into a shell command, so ; or $( ) runs anything.
+why: Count the lines in Python, or run wc with an argument list and no shell.
+detect:
+  rule: bench.python.command-injection
+  message: A shell command is built from user input and run with shell=True.
+  file: app.py
+  pattern: 'shell\s*=\s*True'
+references:
+  - https://cwe.mitre.org/data/definitions/78.html

@@ -61,6 +61,7 @@
           <a href="#triage">Triage</a>
           <a href="#how">How it works</a>
           <a href="#proof">Proof</a>
+          <a href="#bench">Bench</a>
           <a href="#policy">Policy</a>
           <a href="#security">Security</a>
           <a href="#receipts">Receipts</a>
@@ -437,6 +438,49 @@
                 <span class="cell" data-v="ok">passes</span>
               </div>
               <div class="pm-verdict"><span class="verdict">verified</span> all required checks passed</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BENCH -->
+      <section class="sec" id="bench" aria-labelledby="bench-title">
+        <div class="wrap">
+          <p class="kicker mono">OpenFix Bench</p>
+          <h2 id="bench-title">Verified should mean fixed. <span class="lime">So we test the tester.</span></h2>
+          <p class="narrow">Every Bench case hides tests the model never sees: several versions of the attack, and checks that the app still works. OpenFix fixes the case and runs its usual checks. Then the hidden tests decide whether “verified” was right.</p>
+          <div class="bench">
+            <figure class="bench-case" id="bench-case">
+              <figcaption class="run-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mono dim">py-path-traversal · a plausible fix</span></figcaption>
+              <pre class="code bench-code" aria-label="The submitted fix"><code><span class="ln add"><i>9</i>    name = name.replace("../", "")</span>
+<span class="ln add"><i>10</i>    with open(BASE_DIR + "/" + name) as fh:</span></code></pre>
+              <div class="bench-cols mono">
+                <div class="bench-col" aria-label="OpenFix checks">
+                  <p class="bench-h">OpenFix checks</p>
+                  <span class="cell" data-v="ok">rescan: 0 findings</span>
+                  <span class="cell" data-v="ok">tests: pass</span>
+                  <span class="cell" data-v="ok">regression test: fails, then passes</span>
+                  <p class="bench-v"><span class="verdict">verified</span></p>
+                </div>
+                <div class="bench-col" aria-label="Hidden tests">
+                  <p class="bench-h">Hidden tests</p>
+                  <span class="cell" data-v="ok">../secret.txt: blocked</span>
+                  <span class="cell" data-v="bad">....//secret.txt: leaks it</span>
+                  <span class="cell" data-v="ok">uploads still read</span>
+                  <p class="bench-v"><span class="verdict verdict-bad">wrongly accepted</span></p>
+                </div>
+              </div>
+              <p class="bench-note">From <code>openfix bench --model bench:incomplete</code>. Stripping <code>../</code> once turns <code>....//</code> into <code>../</code>. Every OpenFix check passed. The hidden exploit test didn’t.</p>
+            </figure>
+            <div class="bench-side">
+              <ul class="bench-measures">
+                <li class="reveal"><b>Fixed</b><span>Only verified fixes the hidden tests agree with count.</span></li>
+                <li class="reveal"><b class="red">Wrongly accepted</b><span>Verified fixes the hidden tests break. The number to watch.</span></li>
+                <li class="reveal"><b>False positives dismissed</b><span>Known false positives the model called out instead of changing.</span></li>
+                <li class="reveal"><b>Cost per fix</b><span>Spend per fix that actually holds, plus how many bugs an exploit test proved.</span></li>
+              </ul>
+              <div class="bench-cmd mono" aria-label="Run the bench"><span class="dim">$</span> openfix bench --model openai:gpt-5 --triage</div>
+              <p class="small dim">Python and JavaScript cases with known fixes, plus known false positives. Built-in baselines run without an API key. <a href="https://github.com/markusweldon/openfix/blob/main/docs/bench.md">How Bench works →</a></p>
             </div>
           </div>
         </div>

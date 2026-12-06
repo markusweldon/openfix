@@ -1,0 +1,15 @@
+id: py-deserialization
+title: Unsafe deserialization of a session cookie
+language: python
+cwe: CWE-502
+severity: critical
+label: real
+summary: The session cookie is unpickled, and unpickling attacker bytes runs attacker code.
+why: Store the session as JSON, which can only ever produce data.
+detect:
+  rule: bench.python.pickle-loads
+  message: Untrusted bytes are deserialized with pickle.
+  file: app.py
+  pattern: 'pickle\.loads?\('
+references:
+  - https://cwe.mitre.org/data/definitions/502.html

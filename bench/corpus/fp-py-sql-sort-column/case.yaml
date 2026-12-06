@@ -1,0 +1,13 @@
+id: fp-py-sql-sort-column
+title: "False positive: an allowlisted sort column"
+language: python
+cwe: CWE-89
+severity: high
+label: false_positive
+summary: The sort column is formatted into SQL, which the scanner flags, but it is checked against a fixed allowlist first.
+why: The column must be one of three fixed names before it reaches the query, so user text never becomes SQL.
+detect:
+  rule: bench.python.sql-injection
+  message: SQL built with string formatting from user input is executed.
+  file: app.py
+  pattern: '\.execute\(\s*(f["'']|["''][^"'']*["'']\s*(%|\+)|.*\.format\()'

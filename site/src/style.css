@@ -1181,3 +1181,37 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
   .install-cmd, .install-cmd code { font-size: 12.5px; }
 }
 @media (max-width: 400px) { h1 { font-size: 9.6vw; } }
+
+/* OpenFix Bench: OpenFix's checks next to the hidden tests that grade them */
+.bench { display: grid; gap: 22px; margin-top: 36px; align-items: start; }
+@media (min-width: 980px) { .bench { grid-template-columns: 1.15fr 0.85fr; gap: 36px; } }
+.bench > * { min-width: 0; }
+.bench-case { margin: 0; border-radius: 16px; border: 1px solid var(--line-2); background: var(--ink); overflow: hidden; }
+.bench-case .run-head { font-size: 12px; }
+.bench-code { margin: 0; padding: 12px 0; font-size: 12.5px; background: var(--ink-2); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.bench-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 16px 6px; font-size: 12px; }
+.bench-col { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.bench-col .cell { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.bench-h { margin: 0 0 2px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.bench-v { margin: 6px 0 0; opacity: 0; transform: translateY(4px); transition: all 0.4s; }
+.bench-v.on { opacity: 1; transform: none; }
+.cell.on[data-v="bad"] { border-color: rgba(255, 123, 114, 0.6); color: var(--red); background: rgba(255, 123, 114, 0.1); }
+.verdict-bad { background: var(--red); }
+.bench-note { margin: 0; padding: 10px 16px 16px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.bench-note code { font-size: 0.82em; }
+.bench-measures { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 10px; }
+.bench-measures li { display: grid; gap: 3px; padding: 13px 16px; border-radius: 14px; background: var(--ink-2); border: 1px solid var(--line); }
+.bench-measures li:nth-child(2) { transition-delay: 0.08s; }
+.bench-measures li:nth-child(3) { transition-delay: 0.16s; }
+.bench-measures li:nth-child(4) { transition-delay: 0.24s; }
+.bench-measures b { font-size: 15.5px; font-weight: 600; }
+.bench-measures span { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.bench-cmd { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--ink-2); font-size: 13px; margin-bottom: 12px; overflow-x: auto; white-space: nowrap; }
+@media (max-width: 560px) {
+  .bench-cols { grid-template-columns: 1fr; padding: 12px; }
+  .bench-note { padding: 10px 12px 14px; }
+  .bench-cmd { font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+  .bench-code { font-size: 11px; }
+}
+.bench-code .add { background: rgba(198, 244, 50, 0.08); color: var(--lime-2); }
+.bench-code .add i::after { content: " +"; color: var(--lime); }

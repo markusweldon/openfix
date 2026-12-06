@@ -1,0 +1,13 @@
+id: fp-js-exec-fixed-command
+title: "False positive: a shell command picked from a fixed table"
+language: javascript
+cwe: CWE-78
+severity: critical
+label: false_positive
+summary: execSync runs a template literal, which the scanner flags, but the command always comes from a fixed table.
+why: The request only picks a key; unknown keys throw before anything runs, so no user text reaches the shell.
+detect:
+  rule: bench.javascript.command-injection
+  message: A shell command is built from user input with a template literal and run with execSync.
+  file: diagnostics.js
+  pattern: 'execSync\(\s*`'

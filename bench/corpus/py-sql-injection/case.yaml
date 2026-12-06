@@ -1,0 +1,15 @@
+id: py-sql-injection
+title: SQL injection in a user search
+language: python
+cwe: CWE-89
+severity: critical
+label: real
+summary: The search box's text is formatted into a SQL string, so a quote breaks out and rewrites the query.
+why: Pass the name as a bound parameter instead of formatting it into the SQL.
+detect:
+  rule: bench.python.sql-injection
+  message: SQL built with string formatting from user input is executed.
+  file: app.py
+  pattern: '\.execute\(\s*(f["'']|["''][^"'']*["'']\s*(%|\+)|.*\.format\()'
+references:
+  - https://cwe.mitre.org/data/definitions/89.html

@@ -1,6 +1,19 @@
 # Roadmap
 
-## 0.5 (this release, alpha): triage
+## 0.6 (this release, alpha): OpenFix Bench
+
+- **`openfix bench --model X`** runs `openfix fix` on every case of a corpus and grades each outcome with hidden
+  exploit and behaviour tests the model never sees. It reports **fixed** (verified, and the hidden tests agree),
+  **wrongly accepted** (verified, but the hidden tests break it), wrongly rejected, false positives dismissed, cost
+  per fix and, with `--triage`, how many real bugs an exploit test proved
+- A starter corpus of 11 cases in Python and JavaScript: 8 real vulnerabilities (path traversal, SQL injection,
+  command injection, unsafe deserialization, SSRF, prototype pollution, open redirect) and 3 known false positives.
+  Cases can also point at a real upstream commit
+- Baselines that need no API key: `bench:reference` (the known fixes), `bench:incomplete` (plausible fixes that
+  block only the obvious attack) and `bench:give-up`
+- `--compare` builds a leaderboard from results files; `--check` validates a corpus without a model
+
+## 0.5 (alpha): triage
 
 - **Signals kept from every scanner**: reachability, taint paths, exploit maturity, EPSS, fix status, dependency
   scope, suppressions. The taint path is handed to the model
@@ -46,18 +59,19 @@
 
 ## Next
 
-1. **OpenFix Bench.** A public corpus of real vulnerable commits with known fixes, plus known false positives, and
-   `openfix bench --model X`. It reports the *verified* fix rate, cost per verified fix, how often a fix was wrongly
-   accepted, and a triage track: how often exploit tests prove real bugs, and how often a finding called doubtful
-   was real. Published as a leaderboard across providers.
+1. **Bench results and a bigger corpus.** Publish runs across providers as a leaderboard on openfix.dev. Grow the
+   corpus with real upstream vulnerable commits and their published fixes, and with Go and Java cases.
 2. **Grouping.** One PR per package or per root cause, and de-duplication of the same root cause across findings.
 3. **MCP server.** Expose `plan`, `fix` and `receipt verify` as MCP tools, so any agent host can request a verified
    fix.
-4. **More triage**: a read-only evidence review for findings no exploit test could prove; proving a false positive by
+4. **Attack variants.** Bench shows that a fix can block only the obvious attack and still pass every check. Before
+   accepting a fix, a second model writes more attack variants; OpenFix keeps only those that fail on the original
+   code and requires the fix to pass them all.
+5. **More triage**: a read-only evidence review for findings no exploit test could prove; proving a false positive by
    removing the guard that blocks it; verdicts that expire when the code changes; exploit tests for Go and Java.
-5. **GitLab and Bitbucket** merge requests; SARIF upload back to GitHub code scanning.
-6. **More deterministic fixers**: lockfile-aware upgrades for pnpm/yarn, Go modules, Maven/Gradle, Cargo, and
+6. **GitLab and Bitbucket** merge requests; SARIF upload back to GitHub code scanning.
+7. **More deterministic fixers**: lockfile-aware upgrades for pnpm/yarn, Go modules, Maven/Gradle, Cargo, and
    transitive overrides.
-7. **Stronger isolation**: gVisor or Firecracker runners, and an egress allowlist for the setup step.
-8. **Exploit-oriented validation against a running app**: optional dynamic checks (a generated proof-of-concept
+8. **Stronger isolation**: gVisor or Firecracker runners, and an egress allowlist for the setup step.
+9. **Exploit-oriented validation against a running app**: optional dynamic checks (a generated proof-of-concept
    request against a test server) for web vulnerability classes, beyond today's exploit tests in the test suite.
