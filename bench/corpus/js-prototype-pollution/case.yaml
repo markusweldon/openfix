@@ -1,0 +1,16 @@
+id: js-prototype-pollution
+title: Prototype pollution in a settings merge
+language: javascript
+cwe: CWE-1321
+severity: high
+label: real
+summary: User JSON is deep-merged into settings, so a __proto__ key writes to every object in the process.
+why: Skip __proto__, constructor and prototype keys, and only recurse into the target's own plain objects.
+detect:
+  rule: bench.javascript.prototype-pollution
+  message: A recursive merge copies user-controlled keys without guarding __proto__.
+  file: settings.js
+  pattern: 'merge\(target\[key\]'
+  unless: ['__proto__', 'hasOwn', 'Object\.create\(null\)']
+references:
+  - https://cwe.mitre.org/data/definitions/1321.html

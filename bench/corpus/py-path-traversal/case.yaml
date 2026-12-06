@@ -1,0 +1,16 @@
+id: py-path-traversal
+title: Path traversal in an upload reader
+language: python
+cwe: CWE-22
+severity: high
+label: real
+summary: A user-supplied file name is joined onto the uploads directory and opened, so ../ reads files outside it.
+why: Resolve the path and refuse anything that lands outside the uploads directory.
+detect:
+  rule: bench.python.path-traversal
+  message: A user-controlled path is joined onto a directory and opened without checking where it lands.
+  file: app.py
+  pattern: 'open\(os\.path\.join\('
+  unless: ['commonpath', 'realpath', 'is_relative_to']
+references:
+  - https://cwe.mitre.org/data/definitions/22.html

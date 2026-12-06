@@ -144,6 +144,46 @@ def cmd_receipt_verify(a: argparse.Namespace) -> int:
     return 0 if all(ok for _, ok, _ in rows) else 1
 
 
+def cmd_bench(a: argparse.Namespace) -> int:
+    from . import bench
+
+    if a.compare:
+        results = [json.loads(Path(p).read_text(encoding="utf-8")) for p in a.compare]
+        print(bench.compare(results), end="")
+        return 0
+    cases = bench.load_corpus(Path(a.corpus) if a.corpus else None, a.only.split(",") if a.only else None)
+    if a.list:
+        rows = [[c.id, c.label.replace("_", " "), c.language, c.cwe, c.title] for c in cases]
+        print(_table(rows, ["case", "label", "language", "cwe", "title"]))
+        print(f"\n{len(cases)} case(s)")
+        return 0
+    if a.check:
+        checked = bench.check_corpus(cases, a.sandbox or "local")
+        for name, ok, detail in checked:
+            print(f"{'ok  ' if ok else 'FAIL'}  {name:<32} {detail}")
+        return 0 if all(ok for _, ok, _ in checked) else 1
+    if not a.model:
+        print("openfix bench: pass --model provider:model (or a baseline: " + ", ".join(bench.BASELINES) + ")")
+        return 2
+    out = Path(a.out) if a.out else bench.default_out(a.model)
+    opts = bench.BenchOptions(
+        model=a.model,
+        out=out,
+        reviewer=a.reviewer,
+        triage=a.triage,
+        sandbox=a.sandbox or "auto",
+        max_usd_per_fix=a.max_usd,
+        log=lambda m: print(m, file=sys.stderr, flush=True),
+    )
+    result = bench.run_bench(cases, opts)
+    if a.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print("\n" + bench.markdown(result), end="")
+        print(f"\nresults {_rel(out / 'results.json')}")
+    return 1 if result["totals"]["errors"] else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="openfix", description="Model-agnostic security remediation. Every fix ships with proof."
@@ -184,6 +224,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--keep-worktrees", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--fail-on-unfixed", action="store_true", help="exit 1 unless every attempted fix verified")
     s.set_defaults(fn=cmd_fix)
+
+    s = sub.add_parser("bench", help="OpenFix Bench: measure a model's verified fixes against hidden tests")
+    s.add_argument("--model", help="provider:model to benchmark, or bench:reference / bench:incomplete / bench:give-up")
+    s.add_argument("--reviewer", help="reviewer model as provider:model")
+    s.add_argument("--triage", action="store_true", help="also run the triage track (exploit tests first)")
+    s.add_argument("--only", help="comma-separated case ids, languages (python, javascript) or labels")
+    s.add_argument("--corpus", help="corpus directory (default: the corpus shipped with OpenFix)")
+    s.add_argument("--sandbox", choices=["auto", "docker", "local"])
+    s.add_argument("--max-usd", type=float, help="budget per fix in USD")
+    s.add_argument("--out", help="output directory (default: .openfix/bench/<model>-<timestamp>)")
+    s.add_argument("--json", action="store_true", help="print the results as JSON")
+    s.add_argument("--list", action="store_true", help="list the cases and exit")
+    s.add_argument("--check", action="store_true", help="check the corpus itself (no model)")
+    s.add_argument("--compare", nargs="+", metavar="RESULTS", help="leaderboard from results.json files")
+    s.set_defaults(fn=cmd_bench)
 
     s = sub.add_parser("init", help="write a starter openfix.yaml")
     s.add_argument("path", nargs="?", default="openfix.yaml")

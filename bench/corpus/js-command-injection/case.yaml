@@ -1,0 +1,15 @@
+id: js-command-injection
+title: Command injection in an upload size check
+language: javascript
+cwe: CWE-78
+severity: critical
+label: real
+summary: An upload's name is pasted into a shell command, so $( ) or ; runs anything on the server.
+why: Read the size with fs.statSync instead of a shell, and keep the name inside the uploads folder.
+detect:
+  rule: bench.javascript.command-injection
+  message: A shell command is built from user input with a template literal and run with execSync.
+  file: lib.js
+  pattern: 'execSync\(\s*`'
+references:
+  - https://cwe.mitre.org/data/definitions/78.html

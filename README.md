@@ -176,6 +176,25 @@ CI runs this same flow on every push.
 
 `openfix plan` lists findings most urgent first, with the reasons. Every signal is also a policy key, so you can write rules like `match: { exploited: true }` or `match: { proven: true }`. Signals set the order and feed your policy; they never dismiss a finding. Details: [docs/policy.md](docs/policy.md#triage-signals).
 
+### OpenFix Bench
+
+Verified should mean fixed. [OpenFix Bench](docs/bench.md) checks that it does. Each case is a small vulnerable project (or a known false positive) with hidden tests the model never sees. Exploit tests try several variants of the attack, and behaviour tests check that the project still works. The bench runs `openfix fix` on every case, then grades each outcome against the hidden tests.
+
+```bash
+openfix bench --model openai:gpt-5 --triage
+openfix bench --compare .openfix/bench/*/results.json   # leaderboard across models
+```
+
+| Measure | |
+|---|---|
+| **Fixed** | Verified fixes the hidden tests agree with |
+| **Wrongly accepted** | Verified fixes the hidden tests break |
+| **False positives dismissed** | Known false positives the model called out instead of changing |
+| **Cost per fix** | Spend per fix the hidden tests agree with |
+| **Proved real** (`--triage`) | Real vulnerabilities an exploit test proved |
+
+Built-in baselines (`bench:reference`, `bench:incomplete`, `bench:give-up`) need no API key. The incomplete baseline submits plausible fixes that block only the obvious attack. When such a fix also hides the pattern the scanner looks for, OpenFix's checks pass it and only the hidden tests catch it, which is why the bench reports *wrongly accepted* next to *fixed*.
+
 ### The receipt
 
 Each receipt is an [in-toto](https://in-toto.io) statement whose subject is the SHA-256 of `patch.diff`. It records the finding, the policy decision, the model and token cost, and the evidence for every check. Sign it with `--sign` (Sigstore cosign), and re-check it at any time:
@@ -285,6 +304,7 @@ Formats are detected automatically. Pass several reports at once and duplicate f
 | `openfix findings REPORT...` | Normalize and list findings (`--json` for OpenFix findings JSON) |
 | `openfix plan REPORT...` | Show the policy decision and priority for each finding, most urgent first (`--offline` skips CVErdict) |
 | `openfix fix REPORT...` | Fix, verify and write receipts: `--model`, `--reviewer`, `--only`, `--max`, `--require`, `--sandbox`, `--open-prs`, `--sign`, `--offline` |
+| `openfix bench --model X` | [OpenFix Bench](docs/bench.md): fix every case in the corpus, grade each fix with hidden tests, report fixed, wrongly accepted and cost per fix (`--triage`, `--reviewer`, `--compare`, `--check`) |
 | `openfix receipt verify DIR` | Re-check a receipt's digests and that its patch still applies |
 | `openfix providers` | Supported providers and credential status |
 | `openfix init` | Write a starter `openfix.yaml` |
@@ -298,12 +318,13 @@ Formats are detected automatically. Pass several reports at once and duplicate f
 - [Verification and receipts](docs/receipts.md)
 - [Security model](docs/security-model.md): what OpenFix protects against, and what it doesn't
 - [Findings format](docs/findings-format.md)
+- [OpenFix Bench](docs/bench.md): the corpus, the grading, and adding a case
 - [Brand and diagrams](docs/brand/README.md): logo, colours, type, and the script that draws the images
 - [Roadmap](ROADMAP.md)
 
 ## Status
 
-OpenFix is **alpha**. The core pipeline (ingest, triage, policy, agent, verification, receipts and PRs) is implemented and tested end to end against real scanners and test suites. Next on the [roadmap](ROADMAP.md): OpenFix Bench, a public benchmark of verified fix rates and triage accuracy across models; grouped PRs; and an MCP server.
+OpenFix is **alpha**. The core pipeline (ingest, triage, policy, agent, verification, receipts and PRs) is implemented and tested end to end against real scanners and test suites. [OpenFix Bench](docs/bench.md) grades OpenFix's own verdicts against hidden tests. Next on the [roadmap](ROADMAP.md): published Bench results across models, grouped PRs, and an MCP server.
 
 Issues and pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability in OpenFix itself, see [SECURITY.md](SECURITY.md).
 

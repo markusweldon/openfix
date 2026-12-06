@@ -1,6 +1,6 @@
 {
   "name": "openfix-cli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Turn scanner findings into verified fixes, with any model, under your policy. Runs the OpenFix CLI through uvx or pipx.",
   "keywords": [
     "security",

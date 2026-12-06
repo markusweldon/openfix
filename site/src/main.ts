@@ -589,6 +589,38 @@ function initProof() {
 }
 initProof();
 
+// ----------------------------------------------------------------------------- bench: checks, then hidden tests
+function initBench() {
+  const card = $("#bench-case");
+  if (!card) return;
+  const [checks, hidden] = $$(".bench-col", card);
+  const show = (col: Element) => {
+    $$(".cell", col).forEach((c) => c.classList.add("on"));
+    $(".bench-v", col)?.classList.add("on");
+  };
+  if (reduced) {
+    show(checks);
+    show(hidden);
+    return;
+  }
+  onView(
+    card,
+    async () => {
+      for (const col of [checks, hidden]) {
+        for (const c of $$(".cell", col)) {
+          await sleep(420);
+          c.classList.add("on");
+        }
+        await sleep(380);
+        $(".bench-v", col)?.classList.add("on");
+        await sleep(700);
+      }
+    },
+    0.4,
+  );
+}
+initBench();
+
 /* ---------------- model slot ---------------- */
 function initSlot() {
   const reel = $("#slot-reel");

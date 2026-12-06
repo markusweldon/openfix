@@ -1,0 +1,13 @@
+id: fp-py-path-basename
+title: "False positive: a path reduced to its base name"
+language: python
+cwe: CWE-22
+severity: high
+label: false_positive
+summary: A user-supplied name is joined onto a directory and opened, but only its base name is ever used.
+why: os.path.basename drops every directory part, so the file opened is always directly inside the avatars folder.
+detect:
+  rule: bench.python.path-traversal
+  message: A user-controlled path is joined onto a directory and opened without checking where it lands.
+  file: app.py
+  pattern: 'open\(os\.path\.join\('
