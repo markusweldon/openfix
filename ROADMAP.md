@@ -1,6 +1,6 @@
 # Roadmap
 
-## Unreleased: triage
+## 0.5 (this release, alpha): triage
 
 - **Signals kept from every scanner**: reachability, taint paths, exploit maturity, EPSS, fix status, dependency
   scope, suppressions. The taint path is handed to the model
