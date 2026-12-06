@@ -1254,15 +1254,19 @@ function initLedger() {
 }
 initLedger();
 
-/* ---------------- the problem: a backlog that outruns fixing by hand, until OpenFix runs ---------------- */
+/* ---------------- the problem: a backlog that outruns fixing by hand, until OpenFix runs ----------------
+   The grid is the backlog. Open findings are red (critical, high) or amber (medium). A fix flashes and leaves the
+   grid; a proposal waiting on a person keeps an orange outline; a finding a fresh scan can't reproduce fades out.
+   The four counters are the key, and they always add up to everything that came in. */
 function initBacklog() {
   const root = $("#bk");
   const grid = $("#bk-grid");
   if (!root || !grid) return;
-  const sweep = $("#bk-sweep")!;
   const mode = $("#bk-mode")!;
   const openEl = $("#bk-open")!;
+  const revEl = $("#bk-rev")!;
   const fixedEl = $("#bk-fixed")!;
+  const dropEl = $("#bk-drop")!;
   const log = $("#bk-log")!;
   const cap = $("#bk-cap")!;
   const line = $(".bk-line", root)!;
@@ -1270,7 +1274,6 @@ function initBacklog() {
   const N = 120;
   const tiles = Array.from({ length: N }, () => document.createElement("i"));
   grid.append(...tiles);
-  const cols = () => getComputedStyle(grid).gridTemplateColumns.split(" ").length;
 
   const FINDINGS: [string, string, string][] = [
     ["Snyk", "SQL injection", "api/users.js:42"],
@@ -1287,14 +1290,25 @@ function initBacklog() {
     ["Bandit", "weak hash (MD5)", "auth/tokens.py:19"],
   ];
   const SEV = ["c", "h", "h", "m", "m"];
+  const RANK: Record<string, number> = { c: 0, h: 1, m: 2 };
   const sevName: Record<string, string> = { c: "critical", h: "high", m: "medium" };
+  const isOpen = (t: HTMLElement) => /^(c|h|m)( |$)/.test(t.className);
 
   let open = 0;
+  let rev = 0;
   let fixed = 0;
+  let drop = 0;
   let series: number[] = [];
   const counts = () => {
     openEl.textContent = fmt.format(open);
+    revEl.textContent = fmt.format(rev);
     fixedEl.textContent = fmt.format(fixed);
+    dropEl.textContent = fmt.format(drop);
+  };
+  const bump = (el: Element) => {
+    el.classList.remove("bump");
+    void (el as HTMLElement).offsetWidth;
+    el.classList.add("bump");
   };
   const spark = () => {
     const max = 108;
@@ -1319,18 +1333,27 @@ function initBacklog() {
     t.className = cls;
     void t.offsetWidth;
   };
+  // A fixed or dropped finding leaves the backlog: it flashes, then its slot is empty again.
+  const leave = (t: HTMLElement, cls: string) => {
+    setState(t, cls);
+    setTimeout(() => {
+      if (t.className === cls) t.className = "";
+    }, 900);
+  };
 
   const finalState = () => {
-    tiles.forEach((t, i) => (t.className = i % 9 === 4 ? "rev" : i % 11 === 7 ? "drop" : i < 100 ? "ok" : ""));
+    tiles.forEach((t, i) => (t.className = i % 9 === 4 ? "rev" : ""));
     open = 0;
-    fixed = 81;
+    rev = tiles.filter((t) => t.className === "rev").length;
+    drop = 10;
+    fixed = 104 - rev - drop;
     series = [0, 30, 60, 90, 92, 40, 0];
     counts();
     spark();
     root.classList.add("of");
     mode.classList.add("of");
     mode.textContent = "OpenFix";
-    cap.textContent = "OpenFix works through the pile: proven fixes as draft PRs, the rest flagged for review or dropped.";
+    cap.textContent = `${fixed} fixed and off the list, each with a receipt. ${rev} wait for a person (orange outline). ${drop} couldn't be reproduced and were dropped.`;
   };
   if (reduced) return finalState();
 
@@ -1341,7 +1364,7 @@ function initBacklog() {
       // reset
       tiles.forEach((t) => (t.className = ""));
       log.textContent = "";
-      open = fixed = 0;
+      open = rev = fixed = drop = 0;
       series = [0];
       counts();
       spark();
@@ -1351,7 +1374,7 @@ function initBacklog() {
       cap.textContent = "Scanners add findings faster than anyone can fix them by hand.";
       await sleep(400);
 
-      // Phase 1: findings flood in, a few get fixed by hand.
+      // Phase 1: findings flood in; now and then one is fixed by hand and leaves the grid.
       const order = tiles.map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, 104);
       let k = 0;
       const t0 = performance.now();
@@ -1367,11 +1390,12 @@ function initBacklog() {
         }
         if (performance.now() - t0 > nextManual) {
           nextManual += 1100;
-          const done = tiles.find((x) => /^(c|h|m)( |$)/.test(x.className));
+          const done = tiles.find(isOpen);
           if (done) {
-            setState(done, "man");
+            leave(done, "man");
             open--;
             fixed++;
+            bump(fixedEl);
             const f = pick(FINDINGS);
             say("l-man", ["✎ fixed by hand", `${f[1]} · ${f[2]}`]);
           }
@@ -1381,42 +1405,50 @@ function initBacklog() {
         spark();
         await sleep(52);
       }
-      cap.textContent = `${fmt.format(open)} open, ${fmt.format(fixed)} fixed. The pile keeps growing.`;
+      cap.textContent = `${fmt.format(open)} open, ${fmt.format(fixed)} fixed by hand. The pile keeps growing.`;
       await sleep(1400);
 
-      // Phase 2: OpenFix sweeps the pile.
+      // Phase 2: OpenFix works through the pile, most urgent first.
       root.classList.add("of");
       mode.classList.add("of");
       mode.textContent = "OpenFix";
-      cap.textContent = "OpenFix works through the pile: rescan, tests and a regression test for every fix.";
+      cap.textContent = "OpenFix works through the pile, critical first. Each verified fix leaves as a draft PR.";
       await sleep(500);
-      const C = cols();
-      sweep.classList.add("on");
-      for (let c = 0; c < C; c++) {
-        sweep.style.left = `calc(${((c + 0.5) / C) * 100}% - 1px)`;
-        for (let r = c; r < N; r += C) {
-          const t = tiles[r];
-          if (!/^(c|h|m)( |$)/.test(t.className)) continue;
+      const queue = tiles
+        .map((t, i) => ({ t, i, r: RANK[t.className[0]] }))
+        .filter((x) => isOpen(x.t))
+        .sort((a, b) => a.r - b.r || a.i - b.i);
+      for (let q = 0; q < queue.length; q += 3) {
+        for (const { t } of queue.slice(q, q + 3)) {
+          const sev = t.className[0];
           const roll = Math.random();
           const out = roll < 0.8 ? "ok" : roll < 0.9 ? "rev" : "drop";
-          setState(t, out);
           open--;
-          if (out === "ok") fixed++;
-          if (Math.random() < 0.45) {
-            const f = pick(FINDINGS);
-            if (out === "ok") say("l-ok", ["✔ verified", `${f[1]} · rescan · tests · regression → draft PR`]);
-            else if (out === "rev") say("l-rev", ["◐ proposed", `${f[1]} · needs review`]);
-            else say("l-drop", ["– dropped", `${f[1]} · not reproduced, 0 tokens`]);
+          const f = pick(FINDINGS);
+          if (out === "ok") {
+            leave(t, "ok");
+            fixed++;
+            bump(fixedEl);
+            if (Math.random() < 0.5) say("l-ok", ["✔ verified", `${sevName[sev]} · ${f[1]} · rescan · tests · regression → draft PR`]);
+          } else if (out === "rev") {
+            setState(t, "rev");
+            rev++;
+            bump(revEl);
+            say("l-rev", ["◐ proposed", `${sevName[sev]} · ${f[1]} · a person decides`]);
+          } else {
+            leave(t, "drop");
+            drop++;
+            say("l-drop", ["– dropped", `${f[1]} · not reproduced, 0 tokens`]);
           }
         }
         series.push(open);
         counts();
         spark();
-        await sleep(110);
+        await sleep(120);
       }
-      sweep.classList.remove("on");
-      cap.textContent = `${fmt.format(fixed)} fixed, each with a receipt. The rest flagged for review or dropped.`;
-      await sleep(5200);
+      await sleep(900);
+      cap.textContent = `${fmt.format(fixed)} fixed and off the list, each with a receipt. ${fmt.format(rev)} wait for a person (orange outline). ${fmt.format(drop)} couldn't be reproduced and were dropped.`;
+      await sleep(6000);
     }
   })();
 }
