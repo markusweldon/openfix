@@ -59,3 +59,5 @@
 6. **More deterministic fixers**: lockfile-aware upgrades for pnpm/yarn, Go modules, Maven/Gradle, Cargo, and
    transitive overrides.
 7. **Stronger isolation**: gVisor or Firecracker runners, and an egress allowlist for the setup step.
+8. **Exploit-oriented validation against a running app**: optional dynamic checks (a generated proof-of-concept
+   request against a test server) for web vulnerability classes, beyond today's exploit tests in the test suite.
