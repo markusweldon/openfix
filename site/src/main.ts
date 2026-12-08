@@ -1406,7 +1406,7 @@ function initBacklog() {
     });
 
   const finalCaption = () =>
-    `Backlog cleared: ${fmt.format(n.fixed)} fixed, each with a receipt. ${fmt.format(n.rev)} wait for a person. ${fmt.format(n.drop)} couldn't be reproduced, so no model was called.`;
+    `Backlog cleared: ${fmt.format(n.fixed)} fixed, each with a receipt. ${fmt.format(n.rev)} ${n.rev === 1 ? "needs" : "need"} review by a person. ${fmt.format(n.drop)} not reproduced, so no model was called.`;
 
   if (reduced) {
     Object.assign(n, { open: 0, rev: 11, fixed: 83, drop: 10 });
@@ -1493,8 +1493,8 @@ function initBacklog() {
           const f = pick(FINDINGS);
           if (out === "fixed") {
             if (Math.random() < 0.5) say("l-ok", ["✔ verified", `${sevName[sev]} · ${f[1]} · rescan · tests · regression → draft PR`]);
-          } else if (out === "rev") say("l-rev", ["◐ proposed", `${sevName[sev]} · ${f[1]} · a person decides`]);
-          else say("l-drop", ["– dropped", `${f[1]} · not reproduced, 0 tokens`]);
+          } else if (out === "rev") say("l-rev", ["◐ needs review", `${sevName[sev]} · ${f[1]} · fix proposed, a person decides`]);
+          else say("l-drop", ["– not reproduced", `${f[1]} · dropped, 0 tokens`]);
           flights.push(sleep(220).then(() => fly(t, out, out, 700)));
         }
         series.push(n.open);
