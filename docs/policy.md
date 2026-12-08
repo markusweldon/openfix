@@ -129,7 +129,9 @@ vulnerability exists. OpenFix, not the model, decides whether that proves anythi
 If the test proves the finding, its verdict is `proven_exploitable` and the `proven` key matches it; the policy is
 decided again, so a rule like `match: { proven: true }` can send it straight to a pull request. **The same test then
 becomes the fix's regression test**: the fix agent can read it but not change it, and must make it pass. When the
-`regression_test` check passes on that test, the receipt records the proof as confirmed by the fix.
+`regression_test` check passes on that test, the receipt records the proof as confirmed by the fix. For the weakness
+classes with [attack variants](receipts.md#attack-variants), the exploit model is asked to read them from
+`OPENFIX_ATTACKS` too, so the fix is later tested against every variant.
 
 If no exploit can be built, the test is deleted and **nothing is dismissed**: the finding is fixed exactly as
 without tier 1, and the receipt says why there was no proof. For now this runs for Python and JavaScript/TypeScript
@@ -207,7 +209,7 @@ pricing:
 
 | Key | Default | |
 |---|---|---|
-| `require` | `[rescan, tests]` | checks that must **pass** for `verified`; also `regression_test`, `review` |
+| `require` | `[rescan, tests]` | checks that must **pass** for `verified`; also `regression_test`, `attack_variants`, `review`. Any check that **fails** fails the fix |
 | `tests` | auto-detected | `{command, timeout}`: npm test, pytest, go test, cargo test, mvn, gradle |
 | `setup` | auto-detected | `{command, timeout}` run once with network access, e.g. `npm ci --ignore-scripts` |
 | `scanner` | from the finding's tool | a preset name (`semgrep`, `snyk-code`, `snyk`, `trivy`, `osv-scanner`, `gitleaks`, `bandit`), a `{command}` that writes SARIF to `{output}`, or a mapping from preset name to either (below) |

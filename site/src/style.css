@@ -455,22 +455,24 @@ strong { font-weight: 700; color: var(--fg); }
 @keyframes fx-row2 { 0%, 49% { opacity: 0; } 50%, 92% { opacity: 1; } 100% { opacity: 0; } }
 .vz-fix .caret { width: 6px; flex: none; background: var(--violet); margin-left: 1px; animation: blink 0.9s steps(1) infinite !important; }
 
-/* 05 verify: three independent checks, then the verdict */
+/* 05 verify: four independent checks, then the verdict */
 .vz-verify { display: grid; gap: 7px; align-content: center; }
 .vz-verify .ck { display: grid; grid-template-columns: 6.6em 1fr 1.2em; align-items: center; gap: 8px; color: var(--fg); }
 .vz-verify .ck b { position: relative; height: 6px; border-radius: 4px; background: var(--ink-4); overflow: hidden; }
 .vz-verify .ck b::after { content: ""; position: absolute; inset: 0; background: var(--lime); transform-origin: left; animation: inherit; animation-name: vf-bar; }
-.vz-verify .c2 b::after { animation-name: vf-bar2; } .vz-verify .c3 b::after { animation-name: vf-bar3; }
+.vz-verify .c2 b::after { animation-name: vf-bar2; } .vz-verify .c3 b::after { animation-name: vf-bar3; } .vz-verify .c4 b::after { animation-name: vf-bar4; }
 .vz-verify .ck em { font-style: normal; color: var(--lime); font-weight: 700; animation-name: vf-ok; }
-.vz-verify .c2 em { animation-name: vf-ok2; } .vz-verify .c3 em { animation-name: vf-ok3; }
-@keyframes vf-bar { 0%, 4% { transform: scaleX(0); } 22%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
-@keyframes vf-bar2 { 0%, 22% { transform: scaleX(0); } 40%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
-@keyframes vf-bar3 { 0%, 40% { transform: scaleX(0); } 58%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
-@keyframes vf-ok { 0%, 22% { opacity: 0; transform: scale(.4); } 26%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-@keyframes vf-ok2 { 0%, 40% { opacity: 0; transform: scale(.4); } 44%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-@keyframes vf-ok3 { 0%, 58% { opacity: 0; transform: scale(.4); } 62%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.vz-verify .c2 em { animation-name: vf-ok2; } .vz-verify .c3 em { animation-name: vf-ok3; } .vz-verify .c4 em { animation-name: vf-ok4; }
+@keyframes vf-bar { 0%, 4% { transform: scaleX(0); } 18%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes vf-bar2 { 0%, 18% { transform: scaleX(0); } 32%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes vf-bar3 { 0%, 32% { transform: scaleX(0); } 46%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes vf-bar4 { 0%, 46% { transform: scaleX(0); } 60%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes vf-ok { 0%, 18% { opacity: 0; transform: scale(.4); } 22%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes vf-ok2 { 0%, 32% { opacity: 0; transform: scale(.4); } 36%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes vf-ok3 { 0%, 46% { opacity: 0; transform: scale(.4); } 50%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes vf-ok4 { 0%, 60% { opacity: 0; transform: scale(.4); } 64%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .vz-verify .ver { justify-self: start; margin-top: 2px; padding: 4px 9px; border-radius: 6px; background: var(--lime); color: var(--ink); font-weight: 700; box-shadow: 0 0 18px rgba(198, 244, 50, .35); animation-name: vf-ver; }
-@keyframes vf-ver { 0%, 62% { opacity: 0; transform: translateY(5px) scale(.9); } 68%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes vf-ver { 0%, 64% { opacity: 0; transform: translateY(5px) scale(.9); } 68%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
 /* 06 ship: a draft PR with the evidence, the artifacts, and a person who merges */
 .vz-ship { display: grid; gap: 7px; align-content: start; }

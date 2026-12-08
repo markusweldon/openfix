@@ -142,7 +142,7 @@ class Command(Strict):
 
 
 class Verify(Strict):
-    require: list[Literal["rescan", "tests", "regression_test", "review"]] = Field(
+    require: list[Literal["rescan", "tests", "regression_test", "attack_variants", "review"]] = Field(
         default_factory=lambda: ["rescan", "tests"]  # type: ignore[arg-type]
     )
     tests: Command | None = None  # auto-detected when omitted
@@ -367,7 +367,7 @@ budgets:
   max_usd_per_run: 25.0
 
 verify:
-  require: [rescan, tests]            # also: regression_test, review
+  require: [rescan, tests]            # also: regression_test, attack_variants, review
   # tests: { command: "npm test" }    # auto-detected when omitted
   # scanner: semgrep                  # preset, { command: "... {output}" } writing SARIF to {output},
   #                                   # or per tool: { semgrep: {...}, snyk-code: snyk-code }
