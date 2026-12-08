@@ -770,6 +770,16 @@ pre.mini-cmd { line-height: 1.7; max-width: 760px; margin-inline: auto; }
 .cv-stats p { grid-column: 1 / -1; margin: 0; text-align: center; }
 
 /* final */
+/* ---------- family ---------- */
+.family { display: grid; gap: 14px; margin-top: 36px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.fam { display: flex; flex-direction: column; gap: 6px; padding: 24px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--ink-2); color: var(--fg); text-decoration: none !important; transition: border-color 0.2s, transform 0.2s; }
+a.fam:hover { border-color: rgba(198, 244, 50, 0.5); transform: translateY(-2px); }
+.fam b { font-size: 22px; letter-spacing: -0.02em; }
+.fam span { color: var(--muted); font-size: 15px; flex: 1; }
+.fam i { font-style: normal; color: var(--lime); font-size: 13px; }
+.fam-here { border-color: rgba(198, 244, 50, 0.45); background: radial-gradient(120% 120% at 100% 0%, rgba(198, 244, 50, 0.1), transparent 60%), var(--ink-2); }
+.fam-here i { color: var(--dim); }
+
 .final { padding: 110px 0 100px; position: relative; overflow: hidden; }
 .final::before { content: ""; position: absolute; left: 50%; top: 40%; width: 900px; height: 500px; transform: translate(-50%, -50%); background: radial-gradient(ellipse, rgba(198, 244, 50, 0.12), transparent 65%); pointer-events: none; }
 .final h2 { position: relative; }
