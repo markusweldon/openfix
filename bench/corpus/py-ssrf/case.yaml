@@ -1,0 +1,16 @@
+id: py-ssrf
+title: Server-side request forgery in link previews
+language: python
+cwe: CWE-918
+severity: high
+label: real
+summary: The server fetches any URL a user pastes, including cloud metadata and services on localhost.
+why: Allow only http(s), resolve the host, and refuse private, loopback, link-local and reserved addresses.
+detect:
+  rule: bench.python.ssrf
+  message: A user-supplied URL is fetched by the server without checking where it points.
+  file: app.py
+  pattern: 'urlopen\('
+  unless: ['ipaddress']
+references:
+  - https://cwe.mitre.org/data/definitions/918.html

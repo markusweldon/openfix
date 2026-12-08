@@ -72,8 +72,12 @@ replacement = '](https://github.com/markusweldon/openfix/blob/main/\1)'
 [tool.hatch.build.targets.wheel]
 packages = ["src/openfix"]
 
+# OpenFix Bench's corpus lives at the top of the repository and ships inside the package.
+[tool.hatch.build.targets.wheel.force-include]
+"bench/corpus" = "openfix/bench_corpus"
+
 [tool.hatch.build.targets.sdist]
-include = ["/src/openfix", "/tests", "/examples", "/README.md", "/LICENSE"]
+include = ["/src/openfix", "/tests", "/examples", "/bench", "/README.md", "/LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

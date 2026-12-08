@@ -126,6 +126,10 @@ class Engine:
 
     # ---------------------------------------------------------------- helpers
 
+    def use_provider(self, ref: str, provider: providers.Provider) -> None:
+        """Serve ``ref`` with this provider (bench baselines, tests) instead of creating one."""
+        self._providers[ref] = provider
+
     def provider(self, ref: str) -> providers.Provider:
         if ref not in self._providers:
             self._providers[ref] = providers.create(ref, effort=self.policy.models.effort)

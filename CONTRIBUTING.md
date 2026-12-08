@@ -12,6 +12,8 @@ Good first contributions:
 - **A new provider**: see [docs/providers.md](docs/providers.md#adding-a-provider).
 - **A scanner preset** for rescans in `src/openfix/scanners.py`.
 - **A deterministic fixer** for another ecosystem in `src/openfix/deps.py`.
+- **An OpenFix Bench case**: a small vulnerable project with a known fix and hidden tests, in `bench/corpus/`. See
+  [docs/bench.md](docs/bench.md#adding-a-case); `openfix bench --check` validates it without a model.
 
 Keep the separation that makes OpenFix trustworthy: models propose, code verifies. A change that lets model output
 affect a verification result, or widens what the agent's tools can touch, needs a test that shows the boundary still
