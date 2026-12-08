@@ -14,6 +14,8 @@ Good first contributions:
 - **A deterministic fixer** for another ecosystem in `src/openfix/deps.py`.
 - **An OpenFix Bench case**: a small vulnerable project with a known fix and hidden tests, in `bench/corpus/`. See
   [docs/bench.md](docs/bench.md#adding-a-case); `openfix bench --check` validates it without a model.
+- **An attack variant** for a weakness class in `src/openfix/attacks.py`: a standard bypass, plus a test showing a
+  complete fix blocks it and a common incomplete one doesn't.
 
 Keep the separation that makes OpenFix trustworthy: models propose, code verifies. A change that lets model output
 affect a verification result, or widens what the agent's tools can touch, needs a test that shows the boundary still

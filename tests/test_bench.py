@@ -36,30 +36,41 @@ def test_reference_fixes_every_real_case_and_dismisses_every_false_positive(corp
     assert t["fixed"] == t["real"] > 0
     assert t["wrongly_accepted"] == t["wrongly_rejected"] == t["errors"] == 0
     assert t["false_positives_dismissed"] == t["false_positives"] > 0
+    real = [r for r in result["cases"] if r["label"] == "real"]
     assert all(
-        r["checks"] == {"rescan": "passed", "tests": "passed", "regression_test": "passed"}
-        for r in result["cases"]
-        if r["label"] == "real"
+        r["checks"] | {"attack_variants": "-"}
+        == {"rescan": "passed", "tests": "passed", "regression_test": "passed", "attack_variants": "-"}
+        for r in real
     )
+    # Every known fix blocks OpenFix's attack variants; deserialisation has none.
+    assert {r["id"]: r["checks"]["attack_variants"] for r in real if r["checks"]["attack_variants"] != "passed"} == {
+        "py-deserialization": "not_run"
+    }
     saved = json.loads((tmp_path / "out" / "results.json").read_text())
     assert saved["openfix"] == "openfix-bench/v1" and saved["corpus"]["digest"] == result["corpus"]["digest"]
     assert f"| {t['real']}/{t['real']} (100%) | 0/{t['real']} |" in (tmp_path / "out" / "results.md").read_text()
 
 
-def test_hidden_tests_catch_fixes_that_pass_every_check(corpus, tmp_path):
-    cases = [c for c in corpus if c.id in ("py-path-traversal", "py-command-injection", "js-open-redirect")]
-    result = run_bench(cases, opts(tmp_path, "bench:incomplete"))
+def test_attack_variants_catch_fixes_that_pass_every_other_check(corpus, tmp_path):
+    ids = ("py-path-traversal", "py-command-injection", "js-open-redirect", "py-deserialization")
+    result = run_bench([c for c in corpus if c.id in ids], opts(tmp_path, "bench:incomplete"))
     by = {r["id"]: r for r in result["cases"]}
-    # Strips "../" once, so "....//" still escapes: tests, regression test and rescan all pass. Only the hidden
-    # exploit test sees it.
-    assert by["py-path-traversal"]["status"] == "verified"
-    assert by["py-path-traversal"]["verdict"] == "wrongly_accepted"
-    assert by["py-path-traversal"]["oracle"] == {"exploit": "failed", "behaviour": "passed"}
-    assert by["js-open-redirect"]["verdict"] == "wrongly_accepted"  # "//evil.example" starts with "/"
-    # Still shell=True, so the rescan catches this one and OpenFix rejects it.
+    # Strips "../" once: tests, regression test and rescan all pass, but OpenFix's "....//" variant gets through.
+    assert by["py-path-traversal"]["checks"] == {
+        "rescan": "passed",
+        "tests": "passed",
+        "regression_test": "passed",
+        "attack_variants": "failed",
+    }
+    assert by["py-path-traversal"]["status"] == "failed" and by["py-path-traversal"]["verdict"] == "not_fixed"
+    assert by["js-open-redirect"]["checks"]["attack_variants"] == "failed"  # "//evil.example" starts with "/"
+    # Still shell=True: the rescan catches this one too.
     assert by["py-command-injection"]["checks"]["rescan"] == "failed"
-    assert by["py-command-injection"]["verdict"] == "not_fixed"
-    assert result["totals"]["wrongly_accepted"] == 2
+    # A blocklist around pickle has no string variants to try, so only the hidden tests see through it.
+    assert by["py-deserialization"]["checks"]["attack_variants"] == "not_run"
+    assert by["py-deserialization"]["verdict"] == "wrongly_accepted"
+    assert by["py-deserialization"]["oracle"] == {"exploit": "failed", "behaviour": "passed"}
+    assert result["totals"]["wrongly_accepted"] == 1
 
 
 def test_give_up_changes_nothing(corpus, tmp_path):

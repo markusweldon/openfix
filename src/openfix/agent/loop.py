@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..attacks import attack_set, instructions
 from ..pricing import cost_usd
 from ..providers import Provider, ProviderError, ToolResult, ToolSpec, Usage
 from .prompts import SYSTEM, task_prompt
@@ -38,6 +39,9 @@ def policy_notes(ws: Workspace) -> str:
             f"- {test} is an exploit test that FAILS on the current code because the attack succeeds. Your fix must "
             "make it pass. You cannot modify it; it is your regression test (no need to write another)."
         )
+    attacks = attack_set(ws.finding.cwe) if not ws.finding.package else None
+    if attacks:
+        lines.append("- " + instructions(attacks))
     if ws.finding.package:
         lines.append(
             "- This is a dependency finding: upgrade to the lowest version that fixes it, keep the "

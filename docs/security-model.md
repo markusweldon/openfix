@@ -29,7 +29,7 @@ the model part of the security boundary. This page states what OpenFix defends a
   `SNYK_TOKEN`) are passed only to the scanner process, which doesn't execute repository code.
 - **Prompt-injection resistance.** The system prompt marks findings and file contents as data. Injection can still
   steer a model, which is why the outcome is never accepted on the model's word: rescan, tests, the differential
-  regression test and an optional second-model review decide.
+  regression test, OpenFix's own attack variants and an optional second-model review decide.
 - **No silent dismissals.** A model that says "false positive" produces a `disputed` record with its reasoning. It
   never suppresses or closes the finding.
 - **Exploit tests are checked by code, and contained.** With `triage.exploit_tests`, the exploit model has the

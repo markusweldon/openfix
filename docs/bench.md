@@ -23,7 +23,7 @@ model never sees**:
 - **Behaviour tests** pass only while the project still does its job.
 
 The bench runs OpenFix exactly as `openfix fix` does: the same agent, tools, sandbox and checks (rescan, tests and
-a regression test that fails before the fix and passes after). Then it lays the hidden tests over the patch and
+a regression test that fails before the fix and passes after, then attack variants through that test). Then it lays the hidden tests over the patch and
 runs them. Code decides every result; no model grades anything.
 
 | Verdict | OpenFix said | Hidden tests |
@@ -53,15 +53,16 @@ Three built-in baselines need no model or API key. They check the corpus and the
 | `--model` | What it does |
 |---|---|
 | `bench:reference` | Applies each case's known fix and its regression test, and dismisses each false positive. Every real case should be **fixed**. |
-| `bench:incomplete` | Applies a plausible but incomplete fix with a weak regression test, on the cases that have one. |
+| `bench:incomplete` | Applies a plausible but incomplete fix, with a regression test that only tries the obvious attack, on the cases that have one. |
 | `bench:give-up` | Changes nothing. |
 
 The incomplete baseline is the one to read. Each of its fixes blocks the obvious attack and comes with a test
 proving it, so the tests pass and the regression test fails before the fix and passes after. When the fix also
-changes the code the scanner looks for, every OpenFix check passes and only the hidden exploit tests catch it. On
-the current corpus that happens for 6 of the 8; the rescan catches the other 2. This is why the bench grades
-with hidden tests rather than trusting "verified", and why the measures worth comparing across models are
-**fixed** and **wrongly accepted** together.
+changes the code the scanner looks for, the rescan passes too. Before attack variants, that fooled OpenFix on 6 of
+the 8 real cases. Now OpenFix's own [attack variants](receipts.md#attack-variants) reject 7 of the 8, and the hidden
+tests agree with every rejection. The one left is the unsafe deserialisation case: a blocklist around `pickle` has
+no string variants to try, so only the hidden tests catch it. That is why the measures worth comparing across
+models are still **fixed** and **wrongly accepted** together.
 
 ## The corpus
 
@@ -98,7 +99,7 @@ versions.
 bench/corpus/<id>/
   case.yaml       id, title, language, cwe, label (real | false_positive), summary, why, detect
   repo/           the project the model sees, with its own passing tests
-  fix/            real cases: the known fix, including a new regression test
+  fix/            real cases: the known fix, including a new regression test that reads OPENFIX_ATTACKS
   incomplete/     optional: a plausible fix that should fail the hidden exploit tests
   oracle/         hidden tests: names containing oracle_exploit and oracle_behaviour
 ```
@@ -130,6 +131,10 @@ Then run `openfix bench --check`. It needs no model, and checks that:
 - the hidden exploit tests fail on the vulnerable code (or pass, for a false positive) and pass on the known fix;
 - the behaviour tests pass on both;
 - the incomplete fix fails the exploit tests.
+
+Write the regression test in `fix/` (and `incomplete/`) the way OpenFix asks models to: when `OPENFIX_ATTACKS`
+is set, try every attack in it (see [attack variants](receipts.md#attack-variants)). Then the reference baseline
+also checks that the known fix blocks every variant.
 
 CI runs the same check and the reference baseline on every push.
 

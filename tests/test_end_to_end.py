@@ -153,6 +153,7 @@ def good_steps():
         },
         {"tool": "write_file", "args": {"path": "test_traversal.py", "content": REGRESSION_TEST}},
         {"tool": "run_tests", "args": {}},
+        {"tool": "try_attacks", "args": {}},
         {"tool": "rescan", "args": {}},
         {
             "tool": "submit",
@@ -170,7 +171,10 @@ def test_verified_fix_produces_valid_receipt(repo, tmp_path):
     engine, [o] = run_with_script(repo_dir, scanner, good_steps(), ["rescan", "tests", "regression_test"], tmp_path)
     by = {c.name: c.status for c in o.checks}
     assert o.status == "verified", (o.detail, [c.to_dict() for c in o.checks])
-    assert by == {"rescan": "passed", "tests": "passed", "regression_test": "passed"}
+    # The scripted regression test doesn't read OPENFIX_ATTACKS, so OpenFix can't vary the attack through it.
+    assert by == {"rescan": "passed", "tests": "passed", "regression_test": "passed", "attack_variants": "not_run"}
+    log = json.loads((o.out_dir / "agent-log.json").read_text())["tools"]
+    assert any(t["tool"] == "try_attacks" and t["ok"] for t in log)
     rows = verify_receipt(o.out_dir, repo_dir)
     assert all(ok for _, ok, _ in rows), rows
     receipt = json.loads((o.out_dir / "receipt.json").read_text())
