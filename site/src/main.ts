@@ -1649,12 +1649,12 @@ function initMark() {
     measure();
   };
   // Where the counters sit, in canvas coordinates, so findings can land on them.
-  const dest = { stale: [W * 0.625, 430], rev: [W * 0.875, 430] };
+  const dest = { ver: [W * 0.375, 430], stale: [W * 0.625, 430], rev: [W * 0.875, 430] };
   const measure = () => {
     const r = cv.getBoundingClientRect();
     if (!r.width) return;
     const sc = W / r.width;
-    for (const k of ["stale", "rev"] as const) {
+    for (const k of ["ver", "stale", "rev"] as const) {
       const b = el[k].getBoundingClientRect();
       dest[k] = [(b.left + b.width / 2 - r.left) * sc, (b.top + b.height / 2 - r.top) * sc];
     }
@@ -1675,7 +1675,7 @@ function initMark() {
   const GREY: RGB = [108, 118, 137];
 
   // Timeline, in ms: findings pile up, a model writes fixes, OpenFix's proof sweep (rescan, tests, regression), hold, release.
-  const T = { swarm: 3200, conv: 2600, sweep: 1800, hold: 3000, rel: 1100 };
+  const T = { swarm: 3200, conv: 2600, sweep: 1800, hold: 3000, rel: 1700 };
   const T1 = T.swarm;
   const TR = T1;
   const T2 = T1 + T.conv;
@@ -1684,9 +1684,12 @@ function initMark() {
   const CYCLE = T4 + T.rel;
   const FLASH_MS = 240; // when the proof sweep reaches a finding it can't verify, it lights up...
   const FLY_MS = 1000; // ...then flies to its counter
+  const SPARK_MS = 900; // a verified fix sends a spark to the verified counter; the count rises as sparks land
+  // When the proof sweep reaches a dot: the sweep line runs from O - 10 down to O + S * 1.08 - 10.
+  const passAt = (ty: number) => T2 + T.sweep * clamp((ty - O + 10) / (S * 1.08));
 
   type Kind = "mark" | "edge" | "stale" | "bad";
-  type P = { kind: Kind; tx: number; ty: number; a: number; r: number; w: number; sev: number; d: number; s: number; ox: number; oy: number; st: number; px: number; py: number };
+  type P = { kind: Kind; tx: number; ty: number; a: number; r: number; w: number; sev: number; d: number; s: number; ox: number; oy: number; px: number; py: number };
   const pts: P[] = [];
   const mk = (kind: Kind, tx: number, ty: number) => {
     const roll = Math.random();
@@ -1702,7 +1705,6 @@ function initMark() {
       s: Math.pow(Math.random(), 0.8) * T.swarm * 0.8, // when it lands in the backlog
       ox: 0,
       oy: 0,
-      st: -1, // when the proof sweep reached it
       px: 0,
       py: 0,
     });
@@ -1854,6 +1856,9 @@ function initMark() {
   });
   hero.addEventListener("pointerleave", () => (mx = my = -999));
 
+  const sparks: number[] = []; // x, y, progress, seed for each spark in flight
+  let pulse = 0;
+  let lastVer = 0;
   const draw = (t: number, now: number) => {
     // Fade the last frame instead of clearing it, so moving particles leave short trails.
     ctx.globalCompositeOperation = "destination-out";
@@ -1865,6 +1870,7 @@ function initMark() {
     let ver = 0;
     let rev = 0;
     let stale = 0;
+    sparks.length = 0;
     for (const p of pts) {
       let e = 0;
       let col: RGB = SEV[p.sev];
@@ -1892,18 +1898,18 @@ function initMark() {
         sy = C + Math.sin(ang) * rr * 0.86; // the swarm stays clear of the counters
         alpha = inK;
         let resolved = "";
-        if (t < T2) p.st = -1;
+        let fx = NaN; // set when the dot leaves the mark: it flies on its own path
+        let fy = NaN;
         if (t >= T1 && t < T2) {
           e = ease(clamp(((t - TR) / T.conv - p.d) / 0.35));
         } else if (t >= T2 && t < T4) {
           e = 1;
-          const passed = p.ty < sweepY || t >= T3;
-          if (!passed) col = SEV[p.sev];
+          const at = passAt(p.ty);
+          if (t < at) col = SEV[p.sev];
           else if (p.kind === "bad" || p.kind === "stale") {
             // The same sweep sorts them: the rescan can't reproduce a finding (grey), or a fix
             // isn't proven (amber). Either way it lights up and flies to its own counter.
-            if (p.st < 0) p.st = t;
-            const k = t - p.st;
+            const k = t - at;
             const isBad = p.kind === "bad";
             if (k >= FLASH_MS + FLY_MS) {
               if (isBad) rev++;
@@ -1918,14 +1924,16 @@ function initMark() {
               const u = ease((k - FLASH_MS) / FLY_MS);
               const d = isBad ? dest.rev : dest.stale;
               col = isBad ? AMBER : mix(GREY, [170, 178, 192], u);
-              sx = p.tx + (d[0] - p.tx) * u;
-              sy = p.ty + (d[1] - p.ty) * u - Math.sin(u * Math.PI) * 34;
-              e = 0;
+              fx = p.tx + (d[0] - p.tx) * u;
+              fy = p.ty + (d[1] - p.ty) * u - Math.sin(u * Math.PI) * 34;
             }
           } else {
-            ver++;
+            // Verified: the dot stays in the mark and a spark carries it to the verified counter.
             resolved = "ver";
             col = t < T3 && sweepY - p.ty < 12 ? WHITE : LIME;
+            const k = t - at;
+            if (k >= SPARK_MS) ver++;
+            else sparks.push(p.tx, p.ty, k / SPARK_MS, p.a);
           }
         } else if (t >= T4) {
           if (p.kind === "bad") {
@@ -1936,17 +1944,30 @@ function initMark() {
             stale++;
             continue;
           }
-          const u = clamp((t - T4) / T.rel);
-          e = 1 - ease(u);
-          col = mix(LIME, SEV[p.sev], clamp(u * 1.4));
-          alpha = 1 - u;
+          // The proven mark pours into the verified counter, lowest dots first: banked, next batch.
           ver++;
           resolved = "ver";
+          const lag = (1 - (p.ty - O) / S) * 0.38 + ((p.a * 7) % 1) * 0.12;
+          const u = clamp(((t - T4) / T.rel - lag) / 0.5);
+          if (u >= 1) continue;
+          const w = u * u; // accelerates, as if drawn in
+          const d = dest.ver;
+          col = mix(LIME, WHITE, clamp((u - 0.6) / 0.4) * 0.6);
+          fx = p.tx + (d[0] - p.tx) * w + Math.sin(u * Math.PI) * (p.tx - C) * 0.25;
+          fy = p.ty + (d[1] - p.ty) * w;
+          alpha = 1 - clamp((u - 0.82) / 0.18);
+          e = 1;
         }
         if (!resolved) open[p.sev]++;
-        const shimmer = e === 1 ? Math.sin(now / 260 + p.a * 9) * 0.35 : 0;
-        x = sx + (p.tx - sx) * e + shimmer;
-        y = sy + (p.ty - sy) * e;
+        if (fx === fx) {
+          e = 0;
+          x = fx;
+          y = fy;
+        } else {
+          const shimmer = e === 1 ? Math.sin(now / 260 + p.a * 9) * 0.35 : 0;
+          x = sx + (p.tx - sx) * e + shimmer;
+          y = sy + (p.ty - sy) * e;
+        }
       }
       const dx = x - mx;
       const dy = y - my;
@@ -1968,6 +1989,18 @@ function initMark() {
       ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
       ctx.fillRect(x - size / 2, y - size / 2, size, size);
     }
+    // Sparks from verified fixes, arcing down into the verified counter.
+    for (let i = 0; i < sparks.length; i += 4) {
+      const u = sparks[i + 2];
+      const w = ease(u);
+      const d = dest.ver;
+      const bow = (sparks[i + 3] % 1) - 0.5; // each spark takes a slightly different line
+      const x = sparks[i] + (d[0] - sparks[i]) * w + Math.sin(u * Math.PI) * bow * 40;
+      const y = sparks[i + 1] + (d[1] - sparks[i + 1]) * w - Math.sin(u * Math.PI) * 18;
+      ctx.fillStyle = `rgba(217,251,110,${(0.85 * (1 - u * 0.4)).toFixed(3)})`;
+      ctx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+    }
+
     // The proof sweep, then one ripple off the tile.
     if (t >= T2 && t < T3) {
       const g = ctx.createLinearGradient(O - 20, 0, O + S + 20, 0);
@@ -2020,6 +2053,11 @@ function initMark() {
     const openN = open[0] + open[1] + open[2];
     setText("open", el.open, fmtN.format(openN));
     setText("ver", el.ver, fmtN.format(ver));
+    // The verified count swells a little while sparks land on it.
+    pulse = Math.max(pulse * 0.88, ver > lastVer && t < T4 ? 1 : 0);
+    lastVer = ver;
+    const sc = (1 + 0.14 * pulse).toFixed(3);
+    if (shown.verScale !== sc) el.ver.style.transform = `scale(${(shown.verScale = sc)})`;
     setText("rev", el.rev, fmtN.format(rev));
     setText("stale", el.stale, fmtN.format(stale));
     setW(0, open[0]);
