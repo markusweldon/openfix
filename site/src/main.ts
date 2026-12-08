@@ -1288,9 +1288,9 @@ initLedger();
 
 /* ---------------- the problem: a backlog that outruns fixing by hand, until OpenFix runs ----------------
    The grid is the backlog: open findings in reds (critical, high, medium). The same language as the hero mark: a
-   finding is checked (blue), flashes white, and flies into its counter: lime when fixed, grey when a fresh scan
-   can't reproduce it, amber when a person has to decide. A counter ticks when its finding lands, so the four
-   counters always add up to everything that came in, and what's left on the grid is what's still open. */
+   finding is checked (blue), flashes white, and flies into its counter: lime when verified, grey when a fresh scan
+   can't reproduce it, amber when it needs review. A counter ticks when its finding lands. The labels match the
+   hero's. A fix by hand only clears its slot: it isn't verified, so it never reaches the verified counter. */
 function initBacklog() {
   const root = $("#bk");
   const grid = $("#bk-grid");
@@ -1332,6 +1332,7 @@ function initBacklog() {
   type Out = "fixed" | "rev" | "drop";
   const n = { open: 0, rev: 0, fixed: 0, drop: 0 };
   let series: number[] = [];
+  let byHand = 0; // fixed by hand before OpenFix runs: not verified, so not in the verified counter
   let run = 0; // bumps on every reset, so chips from an old run never count in a new one
   const counts = () => {
     for (const k of ["open", "rev", "fixed", "drop"] as const) el[k].textContent = fmt.format(n[k]);
@@ -1406,7 +1407,7 @@ function initBacklog() {
     });
 
   const finalCaption = () =>
-    `Backlog cleared: ${fmt.format(n.fixed)} fixed, each with a receipt. ${fmt.format(n.rev)} ${n.rev === 1 ? "needs" : "need"} review by a person. ${fmt.format(n.drop)} not reproduced, so no model was called.`;
+    `Backlog cleared: ${fmt.format(n.fixed)} verified fixes, each with a receipt. ${fmt.format(n.rev)} ${n.rev === 1 ? "needs" : "need"} review by a person. ${fmt.format(n.drop)} not reproduced, so no model was called.`;
 
   if (reduced) {
     Object.assign(n, { open: 0, rev: 11, fixed: 83, drop: 10 });
@@ -1430,6 +1431,7 @@ function initBacklog() {
       tiles.forEach((t) => (t.className = ""));
       log.textContent = "";
       Object.assign(n, { open: 0, rev: 0, fixed: 0, drop: 0 });
+      byHand = 0;
       series = [0];
       counts();
       spark();
@@ -1458,7 +1460,11 @@ function initBacklog() {
           const done = tiles.find(isOpen);
           if (done) {
             n.open--;
-            void fly(done, "fixed", "man", 1100);
+            byHand++;
+            setState(done, "flash");
+            setTimeout(() => {
+              if (done.className === "flash") done.className = "";
+            }, 140);
             const f = pick(FINDINGS);
             say("l-man", ["✎ fixed by hand", `${f[1]} · ${f[2]}`]);
           }
@@ -1469,7 +1475,7 @@ function initBacklog() {
         await sleep(52);
       }
       await sleep(1200);
-      cap.textContent = `${fmt.format(n.open)} open, ${fmt.format(n.fixed)} fixed by hand. The pile keeps growing.`;
+      cap.textContent = `${fmt.format(n.open)} open findings, ${fmt.format(byHand)} fixed by hand. The pile keeps growing.`;
       await sleep(1400);
 
       // Phase 2: OpenFix checks each finding, most urgent first, and every one ends up in a counter.

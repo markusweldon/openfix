@@ -900,7 +900,6 @@ a.fam:hover { border-color: rgba(198, 244, 50, 0.5); transform: translateY(-2px)
 .bk-c-rev .sw, .bk-chip.rev { background: var(--amber); box-shadow: 0 0 8px rgba(255, 190, 92, 0.55); }
 .bk-c-fixed .sw, .bk-chip.fixed { background: var(--lime); box-shadow: 0 0 8px rgba(198, 244, 50, 0.6); }
 .bk-c-drop .sw, .bk-chip.drop { background: #8b94a7; }
-.bk-chip.man { background: #f2f5fa; box-shadow: 0 0 8px rgba(255, 255, 255, 0.5); }
 .bk-chip { position: absolute; left: 0; top: 0; z-index: 4; width: 10px; height: 10px; border-radius: 3px; pointer-events: none; will-change: transform; }
 .bk-c-rev b { color: var(--amber); }
 .bk-c-drop b { color: var(--dim); }
