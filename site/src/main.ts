@@ -1,3 +1,4 @@
+import { inject } from '@vercel/analytics';
 import "./style.css";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2125,3 +2126,6 @@ initMark();
     /* offline: keep the version stamped in at build time */
   }
 })();
+
+// Vercel Web Analytics: cookieless page views, served from this origin.
+inject();

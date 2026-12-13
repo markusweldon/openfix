@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@vercel/analytics": "^2.0.1",
     "typescript": "5.9.3",
     "vite": "7.1.12"
   }
