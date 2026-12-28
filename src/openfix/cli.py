@@ -210,7 +210,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", help="author model as provider:model, overrides policy (e.g. openai:gpt-5)")
     s.add_argument("--reviewer", help="reviewer model as provider:model")
     s.add_argument(
-        "--require", help="comma-separated required checks, overrides policy (rescan,tests,regression_test,review)"
+        "--require",
+        help="comma-separated required checks, overrides policy (rescan,tests,regression_test,attack_variants,review)",
     )
     s.add_argument("--only", help="comma-separated finding ids or rule ids")
     s.add_argument("--max", type=int, help="attempt at most N findings")

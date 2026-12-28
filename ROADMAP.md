@@ -1,6 +1,21 @@
 # Roadmap
 
-## 0.6 (this release, alpha): OpenFix Bench
+## 0.7 (this release, alpha): attack variants
+
+- **OpenFix attacks every fix itself.** For path traversal, command injection, SQL injection, SSRF, open redirect,
+  prototype pollution and XSS, OpenFix keeps a fixed list of the standard bypasses (`....//`, `$(…)`, `//host`,
+  `2130706433`, `constructor.prototype`, …) and runs them through the fix's regression test via `OPENFIX_ATTACKS`
+- New check **`attack_variants`**, decided in code by three runs: a harmless input passes on the original code, the
+  variants fail on the original code, and they all pass on the patched code. A variant that gets through fails the
+  fix whatever `verify.require` says; add it to `require` to insist on it
+- Models are told how to write a regression test OpenFix can vary, and get a **`try_attacks`** tool to test their fix
+  against the variants before submitting. Exploit tests (tier 1) use the same format
+- **Bench**: the incomplete baseline's fixes are now rejected on 7 of 8 real cases (6 of 8 were wrongly accepted
+  before), with the hidden tests agreeing every time. The reference fixes block every variant. Unsafe
+  deserialisation has no variants yet
+- Receipts record the output of all three runs, so they show which variant got through
+
+## 0.6 (alpha): OpenFix Bench
 
 - **`openfix bench --model X`** runs `openfix fix` on every case of a corpus and grades each outcome with hidden
   exploit and behaviour tests the model never sees. It reports **fixed** (verified, and the hidden tests agree),
@@ -64,9 +79,8 @@
 2. **Grouping.** One PR per package or per root cause, and de-duplication of the same root cause across findings.
 3. **MCP server.** Expose `plan`, `fix` and `receipt verify` as MCP tools, so any agent host can request a verified
    fix.
-4. **Attack variants.** Bench shows that a fix can block only the obvious attack and still pass every check. Before
-   accepting a fix, a second model writes more attack variants; OpenFix keeps only those that fail on the original
-   code and requires the fix to pass them all.
+4. **More attack variants**: deserialisation, XXE, SSTI and header injection; variants a second model writes for the
+   specific code, kept only when they fail on the original; Go and Java test formats.
 5. **More triage**: a read-only evidence review for findings no exploit test could prove; proving a false positive by
    removing the guard that blocks it; verdicts that expire when the code changes; exploit tests for Go and Java.
 6. **GitLab and Bitbucket** merge requests; SARIF upload back to GitHub code scanning.

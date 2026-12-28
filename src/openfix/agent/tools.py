@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..attacks import ENV, attack_set, with_attacks
 from ..findings import Finding
 from ..gitutil import changed_files
 from ..policy import Policy
@@ -193,6 +194,25 @@ class Workspace:
         status = "PASSED" if res.ok else ("TIMED OUT" if res.timed_out else f"FAILED (exit {res.exit_code})")
         return f"$ {self.test_command}\n{status} in {res.duration_s}s\n{res.tail(5000)}"
 
+    def t_try_attacks(self) -> str:
+        attacks = attack_set(self.finding.cwe) if not self.finding.package else None
+        if attacks is None:
+            return "OpenFix has no attack variants for this weakness; run_tests is enough."
+        if not self.test_command:
+            return "No test command is configured or detectable for this repository."
+        command = with_attacks(self.test_command, list(attacks.variants))
+        if command is None:
+            return "Attack variants need a POSIX shell."
+        self.test_runs += 1
+        if self.test_runs > 8:
+            raise ToolRefused("test budget exhausted (8 runs); submit or give up")
+        res = self.sandbox.run(command, self.root, timeout=900)
+        status = "PASSED" if res.ok else ("TIMED OUT" if res.timed_out else f"FAILED (exit {res.exit_code})")
+        return (
+            f"Ran {self.test_command} with {ENV} set to {len(attacks.variants)} {attacks.name} variants:\n"
+            f"{json.dumps(list(attacks.variants))}\n{status} in {res.duration_s}s\n{res.tail(5000)}"
+        )
+
     def t_rescan(self) -> str:
         if not self.scanner.available:
             return f"Rescan unavailable: {self.scanner.description} is not installed or configured."
@@ -306,6 +326,11 @@ TOOLS: list[ToolSpec] = [
         _schema({"path": STR, "content": STR}, ["path", "content"]),
     ),
     ToolSpec("run_tests", "Run the repository's test command in the sandbox and return the result.", _schema({}, [])),
+    ToolSpec(
+        "try_attacks",
+        "Run the tests with OPENFIX_ATTACKS set to OpenFix's known variants of this attack, as verification will.",
+        _schema({}, []),
+    ),
     ToolSpec(
         "rescan",
         "Re-run the security scanner that reported the finding and say whether it still fires.",

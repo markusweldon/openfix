@@ -12,8 +12,8 @@ working tree is never modified. Then:
    finding on the original code. A proven test is handed to the fix as its regression test, which the fix may not
    change.
 2. **Fix.** A direct dependency upgrade is applied deterministically when possible. Otherwise the agent works through
-   a small set of tools: `list_files`, `read_file`, `search`, `edit_file`, `write_file`, `run_tests`, `rescan`,
-   `submit` and `give_up`.
+   a small set of tools: `list_files`, `read_file`, `search`, `edit_file`, `write_file`, `run_tests`, `try_attacks`,
+   `rescan`, `submit` and `give_up`.
 3. **Guards.** The exact patch is re-checked against the policy limits.
 4. **Checks** on the patched code:
 
@@ -22,7 +22,55 @@ working tree is never modified. Then:
 | `rescan` | reproduced before, absent after | still reported after the patch | not reproduced before, or scanner unavailable |
 | `tests` | suite passes after the patch | fails after, passed before | already failed before, or no test command |
 | `regression_test` | the new test fails on the original code and the suite passes with the fix | the test passes on the original code (it proves nothing) | no new test, or the suite already failed |
+| `attack_variants` | every known variant of the attack is blocked by the patched code | a variant still gets through | no variants for this weakness, no passing regression test, or the test doesn't read `OPENFIX_ATTACKS` |
 | `review` | the reviewer approves and says the root cause is fixed | the reviewer requests changes | no reviewer, or no valid verdict |
+
+### Attack variants
+
+A regression test written by the model only tries the attack the model thought of. A fix that strips `../` once
+passes it, while `....//` still escapes. So OpenFix tries the standard bypasses itself, through the model's test.
+
+For each weakness class it covers, OpenFix keeps a fixed list of variants:
+
+| Class | CWE | Variants include |
+|---|---|---|
+| Path traversal | 22, 23, 36, 73 | `....//`, `..././`, encoded `..%2f`, backslashes, an absolute path |
+| OS command injection | 77, 78, 88 | `;`, `&&`, `\|\|`, `\|`, `$(…)`, backticks, a newline, `${IFS}`, quote breaking |
+| SQL injection | 89, 564 | `' OR '1'='1`, comments, backslash-escaped quotes, double quotes, parentheses |
+| SSRF | 918 | `127.1`, `2130706433`, `0x7f000001`, octal, `[::1]`, IPv4-mapped IPv6, `localhost`, link-local |
+| Open redirect | 601 | `//host`, `///host`, `/\host`, `\\host`, a tab inside `//` |
+| Prototype pollution | 1321 | `__proto__`, `constructor.prototype`, nested, a `\u005f`-escaped key |
+| Cross-site scripting | 79, 80 | event handlers, mixed case, nested tags, `javascript:` URLs |
+
+The model is asked to write its regression test so that, when the `OPENFIX_ATTACKS` environment variable is set, it
+reads a JSON list of attack strings from it, fills in its own placeholders (such as `{target}` or `{marker}`) and
+asserts, for every one, that the attack's effect did not happen. It can run them with the `try_attacks` tool. For
+example:
+
+```python
+ATTACKS = json.loads(os.environ.get("OPENFIX_ATTACKS") or '["../secret.txt"]')
+
+@pytest.mark.parametrize("attack", [a.replace("{target}", "secret.txt") for a in ATTACKS])
+def test_files_outside_uploads_are_never_read(attack):
+    try:
+        leaked = read_upload(attack)
+    except OSError:
+        leaked = ""
+    assert SECRET not in leaked, attack
+```
+
+Then three runs decide, in code:
+
+1. **Original code, one harmless input:** the test must pass. Otherwise it doesn't judge the attack's effect (for
+   example, it demands an error for every input), and the result is `inconclusive`.
+2. **Original code, every variant:** the test must fail. Otherwise the variants don't reach the vulnerability
+   through this test, and the result is `inconclusive`.
+3. **Patched code, every variant:** the test must pass. If it fails, a known bypass still works: `failed`.
+
+A failed `attack_variants` check fails the fix whether or not it is in `verify.require`. Add it to `require` to also
+refuse fixes whose test doesn't take part. The receipt keeps the output of all three runs, so it shows which
+variant got through. Classes without string payloads, such as unsafe deserialisation, have no variants yet: the
+check reports `not_run` and OpenFix Bench's hidden tests remain the backstop.
 
 Matching a finding across the patch follows line moves: the original line number is mapped through the diff, so a
 finding is still recognized after code around it changes.

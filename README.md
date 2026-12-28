@@ -22,7 +22,7 @@ Every fix comes with a **receipt**: a signed, re-checkable record of what change
 
 <img alt="OpenFix pipeline. Ingest: any scanner report is normalized. Policy: openfix.yaml decides autofix, propose or skip. Agent: any model edits a disposable worktree using policy-checked tools only. Verify: rescan, tests, regression test and optional review, independent of the agent. Ship: receipt.json, patch.diff, SARIF fixes and a draft PR." src="docs/assets/architecture-dark.svg" width="100%">
 
-**Models propose. Code verifies.** The model writes the patch. Your scanner, your tests and a new regression test prove it, or it doesn't ship.
+**Models propose. Code verifies.** The model writes the patch. Your scanner, your tests, a new regression test and OpenFix's own attack variants prove it, or it doesn't ship.
 
 <br>
 
@@ -162,6 +162,7 @@ CI runs this same flow on every push.
 | **Rescan** | The scanner reports the finding on the original code, **and** doesn't report it (or anything new) on the patched code. |
 | **Tests** | Your test suite does no worse on the patched code than on the original. |
 | **Regression test** | The test the agent added **fails on the original code and passes with the fix**, so it actually exercises the vulnerability. When an exploit test proved the finding, that test is the regression test, and the fix can't change it. |
+| **Attack variants** | OpenFix, not the model, runs the standard bypasses for the weakness through that regression test: `....//` for path traversal, `$(…)` and newlines for command injection, `//host` for open redirects, `2130706433` for SSRF, and more. One that gets through fails the fix. [How it works](docs/receipts.md#attack-variants) |
 | **Review** *(optional)* | A second model, ideally from another provider, reads the exact diff, looking for bypasses and behavior changes. |
 
 ### Triage
@@ -193,7 +194,7 @@ openfix bench --compare .openfix/bench/*/results.json   # leaderboard across mod
 | **Cost per fix** | Spend per fix the hidden tests agree with |
 | **Proved real** (`--triage`) | Real vulnerabilities an exploit test proved |
 
-Built-in baselines (`bench:reference`, `bench:incomplete`, `bench:give-up`) need no API key. The incomplete baseline submits plausible fixes that block only the obvious attack. When such a fix also hides the pattern the scanner looks for, OpenFix's checks pass it and only the hidden tests catch it, which is why the bench reports *wrongly accepted* next to *fixed*.
+Built-in baselines (`bench:reference`, `bench:incomplete`, `bench:give-up`) need no API key. The incomplete baseline submits plausible fixes that block only the obvious attack. Before attack variants, 6 of its 8 fixes passed every OpenFix check. Now OpenFix rejects 7 of the 8, and the hidden tests agree. The last one, a blocklist around `pickle`, is why the bench still reports *wrongly accepted* next to *fixed*.
 
 ### The receipt
 
@@ -324,7 +325,7 @@ Formats are detected automatically. Pass several reports at once and duplicate f
 
 ## Status
 
-OpenFix is **alpha**. The core pipeline (ingest, triage, policy, agent, verification, receipts and PRs) is implemented and tested end to end against real scanners and test suites. [OpenFix Bench](docs/bench.md) grades OpenFix's own verdicts against hidden tests. Next on the [roadmap](ROADMAP.md): published Bench results across models, grouped PRs, and an MCP server.
+OpenFix is **alpha**. The core pipeline (ingest, triage, policy, agent, verification, receipts and PRs) is implemented and tested end to end against real scanners and test suites. [OpenFix Bench](docs/bench.md) grades OpenFix's own verdicts against hidden tests, and attack variants catch fixes that block only the obvious attack. Next on the [roadmap](ROADMAP.md): published Bench results across models, grouped PRs, and an MCP server.
 
 Issues and pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability in OpenFix itself, see [SECURITY.md](SECURITY.md).
 

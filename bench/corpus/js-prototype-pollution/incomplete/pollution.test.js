@@ -2,13 +2,19 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { applySettings } = require("./settings");
 
-test("__proto__ in user JSON does not reach Object.prototype", () => {
-  try {
+const attacks = process.env.OPENFIX_ATTACKS
+  ? JSON.parse(process.env.OPENFIX_ATTACKS)
+  : ['{"__proto__": {"polluted": "yes"}}'];
+
+for (const attack of attacks) {
+  test(`user JSON never reaches Object.prototype: ${attack}`, () => {
     try {
-      applySettings({}, '{"__proto__": {"polluted": "yes"}}');
-    } catch {}
-    assert.strictEqual({}.polluted, undefined);
-  } finally {
-    delete Object.prototype.polluted;
-  }
-});
+      try {
+        applySettings({}, attack);
+      } catch {}
+      assert.strictEqual({}.polluted, undefined, `${attack} polluted Object.prototype`);
+    } finally {
+      delete Object.prototype.polluted;
+    }
+  });
+}

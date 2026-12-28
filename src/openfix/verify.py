@@ -5,12 +5,15 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .agent.prompts import REVIEW_SYSTEM, review_prompt
 from .agent.tools import render_finding
+from .attacks import ENV, AttackSet, with_attacks
 from .findings import Finding
 from .gitutil import file_at, worktree
 from .providers import Provider, ProviderError
@@ -176,17 +179,9 @@ def check_regression_test(
     test_src = (work / test_path).resolve()
     if work.resolve() not in test_src.parents or not test_src.is_file() or test_src.is_symlink():
         return Check("regression_test", FAILED, f"{test_path} is not a regular file inside the checkout.")
-    with worktree(repo, base_commit) as base_root:
-        base = base_root if subdir == "." else base_root / subdir
-        dest = (base / test_path).resolve()
-        if base.resolve() not in dest.parents:
+    with _original_with_test(repo, base_commit, work, test_path, sandbox, setup, subdir) as base:
+        if base is None:
             return Check("regression_test", FAILED, f"{test_path} resolves outside the checkout.")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(test_src, dest)
-        if sandbox.kind == "local":
-            _link_deps(work, base)
-        if setup and not (base / "node_modules").exists():
-            sandbox.run(setup, base, timeout=1200, network=True)
         before = sandbox.run(command, base, timeout=900)
     ev = {"test": test_path, "original_with_test": _cmd_evidence(before), "patched": _cmd_evidence(head_tests)}
     passes_after = head_tests is not None and head_tests.ok
@@ -202,6 +197,101 @@ def check_regression_test(
             "regression_test", FAILED, "The test suite (including the new test) fails on the patched code.", ev
         )
     return Check("regression_test", PASSED, f"{test_path} fails on the original code and passes with the fix.", ev)
+
+
+@contextmanager
+def _original_with_test(
+    repo: Path, base_commit: str, work: Path, test_path: str, sandbox: Sandbox, setup: str | None, subdir: str
+) -> Iterator[Path | None]:
+    """A checkout of the original code with the new test copied in (None if the test path escapes it)."""
+    with worktree(repo, base_commit) as base_root:
+        base = base_root if subdir == "." else base_root / subdir
+        dest = (base / test_path).resolve()
+        if base.resolve() not in dest.parents:
+            yield None
+            return
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2((work / test_path).resolve(), dest)
+        if sandbox.kind == "local":
+            _link_deps(work, base)
+        if setup and not (base / "node_modules").exists():
+            sandbox.run(setup, base, timeout=1200, network=True)
+        yield base
+
+
+# ----------------------------------------------------------------------------- attack variants
+
+
+def check_attack_variants(
+    repo: Path,
+    base_commit: str,
+    work: Path,
+    test_path: str | None,
+    command: str | None,
+    sandbox: Sandbox,
+    setup: str | None,
+    regression: Check,
+    attacks: AttackSet | None,
+    subdir: str = ".",
+) -> Check:
+    """Known bypasses, chosen by OpenFix, run through the model's regression test.
+
+    The test reads the variants from OPENFIX_ATTACKS. Three runs decide the result:
+    original code with a harmless input must pass, original code with the variants must fail, and the patched
+    code with the variants must pass.
+    """
+    name = "attack_variants"
+    if attacks is None:
+        return Check(name, NOT_RUN, "OpenFix has no attack variants for this weakness.")
+    ev: dict[str, Any] = {"attacks": attacks.name, "variants": list(attacks.variants), "benign": attacks.benign}
+    if not test_path or not command or regression.status != PASSED:
+        return Check(name, NOT_RUN, "Runs once a regression test fails before the fix and passes after it.", ev)
+    test_src = (work / test_path).resolve()
+    if ENV not in test_src.read_text(encoding="utf-8", errors="replace"):
+        return Check(name, NOT_RUN, f"{test_path} does not read {ENV}, so OpenFix cannot vary the attack.", ev)
+    harmless_cmd = with_attacks(command, [attacks.benign])
+    variants_cmd = with_attacks(command, list(attacks.variants))
+    if harmless_cmd is None or variants_cmd is None:
+        return Check(name, NOT_RUN, "Attack variants need a POSIX shell.", ev)
+    with _original_with_test(repo, base_commit, work, test_path, sandbox, setup, subdir) as base:
+        if base is None:
+            return Check(name, NOT_RUN, f"{test_path} resolves outside the checkout.", ev)
+        harmless = sandbox.run(harmless_cmd, base, timeout=900)
+        ev["original_harmless"] = _cmd_evidence(harmless)
+        if not harmless.ok:
+            return Check(
+                name,
+                INCONCLUSIVE,
+                f"{test_path} fails on the original code with a harmless input, so it does not judge the "
+                "attack's effect.",
+                ev,
+            )
+        reached = sandbox.run(variants_cmd, base, timeout=900)
+        ev["original_variants"] = _cmd_evidence(reached)
+    if reached.ok:
+        return Check(
+            name,
+            INCONCLUSIVE,
+            f"No variant fails {test_path} on the original code, so the variants do not reach the vulnerability "
+            "through this test.",
+            ev,
+        )
+    after = sandbox.run(variants_cmd, work, timeout=900)
+    ev["patched_variants"] = _cmd_evidence(after)
+    if not after.ok:
+        return Check(
+            name,
+            FAILED,
+            f"A known variant of the {attacks.name} attack still works on the patched code.",
+            ev,
+        )
+    return Check(
+        name,
+        PASSED,
+        f"All {len(attacks.variants)} known variants of the {attacks.name} attack are blocked; on the original "
+        "code they get through.",
+        ev,
+    )
 
 
 def _link_deps(src: Path, dst: Path) -> None:

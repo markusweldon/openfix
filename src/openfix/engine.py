@@ -16,6 +16,7 @@ from . import cverdict, providers, triage
 from .agent import Workspace, run_agent
 from .agent import exploit as tier1
 from .agent.tools import render_finding
+from .attacks import attack_set
 from .console import finding_line, result_line
 from .deps import try_bump
 from .findings import Category, Finding
@@ -29,6 +30,7 @@ from .sarif_out import to_sarif
 from .scanners import SCAN_DIR, Scanner, preset_for
 from .verify import (
     Check,
+    check_attack_variants,
     check_regression_test,
     check_rescan,
     check_review,
@@ -367,20 +369,34 @@ class Engine:
             head_scan = scan_target(scanner, proj, f, base_sources) if base_scan else None
             head_tests = self.sandbox.run(test_cmd, proj, timeout=900) if test_cmd else None
             checks = [check_rescan(base_scan, head_scan, scanner), check_tests(base_tests, head_tests, test_cmd)]
-            checks.append(
-                check_regression_test(
-                    self.repo,
-                    self.base,
-                    proj,
-                    regression_test,
-                    test_cmd,
-                    self.sandbox,
-                    setup,
-                    head_tests,
-                    base_tests,
-                    subdir=self.subdir,
-                )
+            regression = check_regression_test(
+                self.repo,
+                self.base,
+                proj,
+                regression_test,
+                test_cmd,
+                self.sandbox,
+                setup,
+                head_tests,
+                base_tests,
+                subdir=self.subdir,
             )
+            checks.append(regression)
+            if not f.package:
+                checks.append(
+                    check_attack_variants(
+                        self.repo,
+                        self.base,
+                        proj,
+                        regression_test,
+                        test_cmd,
+                        self.sandbox,
+                        setup,
+                        regression,
+                        attack_set(f.cwe),
+                        subdir=self.subdir,
+                    )
+                )
             reviewer_ref = self.opt.reviewer or self.policy.models.reviewer
             if "review" in required or reviewer_ref:
                 reviewer = None
