@@ -5,7 +5,7 @@ The README logo, diagrams and social preview are generated from one script, so t
 ```bash
 uv run --with fonttools --with brotli python docs/brand/build.py          # SVGs in docs/assets/
 uv run --with fonttools --with brotli --with playwright \
-  python docs/brand/build.py --png                                        # + social-preview.png
+  python docs/brand/build.py --png                                        # + social-preview.png and site/public/og.png
 ```
 
 Edit `build.py` and rerun it; don't hand-edit the SVGs in `docs/assets/`.
@@ -19,6 +19,7 @@ An open ring with a check that breaks out through the gap: **open** source, a **
 | README logo | `docs/assets/logo-dark.svg` (lime tile, Ink glyph, on a dark card) |
 | Icon, avatar, favicon | `docs/assets/mark.svg` |
 | GitHub social preview (Settings → General → Social preview) | `docs/assets/social-preview.png` |
+| Link previews for openfix.dev | `site/public/og.png` (the same image) |
 
 Keep at least a quarter of the tile's width clear around the mark. Don't recolour it, outline it or put it on a busy image.
 

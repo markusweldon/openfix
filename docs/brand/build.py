@@ -8,7 +8,7 @@ Run from the repository root:
 Writes logo-dark.svg, mark.svg, and the architecture, implementation, proof, receipt, schedule and
 security diagrams (*-dark.svg). The README is dark only: every image sits on its own dark card, so it reads on
 light and dark GitHub pages.
-Pass --png to also render social-preview.png (needs Playwright; set CHROMIUM_PATH to use a specific Chromium).
+Pass --png to also render social-preview.png and copy it to site/public/og.png (needs Playwright; set CHROMIUM_PATH to use a specific Chromium).
 
 Every SVG embeds a subset of Space Grotesk and JetBrains Mono (SIL OFL 1.1, see docs/brand/fonts/),
 so the images look the same on every platform, including inside GitHub's <img> sandbox.
@@ -22,6 +22,7 @@ import io
 import json
 import math
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from fontTools.ttLib import TTFont
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
+SITE_OG = HERE.parents[1] / "site" / "public" / "og.png"
 ICONS = json.loads((HERE / "icons.json").read_text())
 
 # --------------------------------------------------------------------------------------------
@@ -694,48 +696,100 @@ for _T in THEMES.values():
 # --------------------------------------------------------------------------------------------
 
 
-def social(T: dict) -> str:
-    c = Canvas(1280, 640, "OpenFix")
-    background(c, T, glow_at=(0.95, 0.05), card=False)
-    mark(c, 96, 150, 132, T["tile"], T["tile_ink"])
-    headline(c, T, 262, 248, 112, "Open", "Fix", ls=-0.035)
-    headline(c, T, 100, 380, 54, "Models propose. ", "Code verifies.", ls=-0.025)
-    c.text(102, 440, "Turn scanner findings into verified fixes,", 26, T["muted"], weight=500)
-    c.text(102, 476, "with any model, under your policy.", 26, T["muted"], weight=500)
-    # a verified-fix card on the right
-    x, y, w, h = 906, 150, 282, 340
+def share_background(c: Canvas, T: dict) -> None:
+    """The site's hero background: a line grid that fades in from the left, a lime glow top right, a faint violet one."""
     c.defs.append(
-        '<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>'
+        '<pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#fff" stroke-opacity="0.045"/></pattern>'
+        '<linearGradient id="fade"><stop offset="0.15" stop-color="#000"/><stop offset="0.6" stop-color="#fff"/></linearGradient>'
+        f'<mask id="gridmask"><rect width="{c.w}" height="{c.h}" fill="url(#fade)"/></mask>'
+        f'<radialGradient id="lime" gradientUnits="userSpaceOnUse" cx="{c.w * 0.92}" cy="0" r="480"><stop offset="0" stop-color="{T["lime"]}" stop-opacity="0.15"/><stop offset="1" stop-color="{T["lime"]}" stop-opacity="0"/></radialGradient>'
+        f'<radialGradient id="violet" gradientUnits="userSpaceOnUse" cx="{c.w * 0.62}" cy="{c.h * 0.3}" r="460"><stop offset="0" stop-color="#7B5CFF" stop-opacity="0.08"/><stop offset="1" stop-color="#7B5CFF" stop-opacity="0"/></radialGradient>'
     )
-    c.rect(x + 20, y + 30, w - 40, h - 30, 18, T["lime"], extra=' opacity="0.16" filter="url(#soft)"')
-    c.rect(x, y, w, h, 18, T["raised"], T["line"])
-    c.path(f"M{x + 20} {y + 0.75} h{w - 40}", stroke=T["lime"], sw=3)
-    c.text(x + 24, y + 42, "FINDING", 11, T["faint"], font="mono", weight=700, ls=0.14)
-    c.text(x + 24, y + 68, "command injection", 19, T["text"], weight=700)
-    c.text(x + 24, y + 90, "src/exec.js:9", 13, T["muted"], font="mono", weight=500)
-    c.line(x + 24, y + 110, x + w - 24, y + 110, T["line"])
-    for k, (a, b) in enumerate(
-        [("rescan", "finding gone"), ("tests", "passed"), ("regression test", "red → green"), ("review", "approved")]
-    ):
-        cy = y + 142 + k * 36
-        check(c, x + 34, cy - 5, 9.5, T)
-        c.text(x + 54, cy, a, 15, T["text"], weight=700)
-        c.text(x + w - 24, cy, b.replace(" → ", " to "), 13, T["muted"], anchor="end")
-    c.line(x + 24, y + 278, x + w - 24, y + 278, T["line"])
-    pill(c, x + 24, y + 296, "VERIFIED", INK, T["lime"], size=12, h=26)
-    c.text(x + w - 24, y + 314, "receipt signed", 13, T["muted"], font="mono", weight=500, anchor="end")
-    c.spans(
-        102,
-        560,
-        [
-            ("$ ", T["lime_text"], 700),
-            ("openfix fix ", T["text"]),
-            ("report.sarif", T["muted"]),
-            ("   ·   github.com/markusweldon/openfix", T["faint"]),
-        ],
-        20,
-        font="mono",
+    c.rect(0, 0, c.w, c.h, fill=T["bg"])
+    c.rect(0, 0, c.w, c.h, fill="url(#violet)")
+    c.rect(0, 0, c.w, c.h, fill="url(#lime)")
+    c.rect(0, 0, c.w, c.h, fill="url(#grid)", extra=' mask="url(#gridmask)"')
+
+
+def in_mark(x: float, y: float) -> bool:
+    """Whether a point, in the mark's 64-unit space, is on the ring or the check."""
+    half = 3.25
+    # MARK_RING: centre (31, 33), radius 15, open between the top and the right.
+    ang = math.degrees(math.atan2(y - 33, x - 31))
+    if not -90 < ang < -10 and abs(math.hypot(x - 31, y - 33) - 15) <= half:
+        return True
+    if min(math.hypot(x - 31, y - 18), math.hypot(x - 45.77, y - 30.4)) <= half:
+        return True
+    for (x1, y1), (x2, y2) in (((23.5, 33.5), (30, 40)), ((30, 40), (48.5, 17))):
+        dx, dy = x2 - x1, y2 - y1
+        t = max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)))
+        if math.hypot(x - x1 - t * dx, y - y1 - t * dy) <= half:
+            return True
+    return False
+
+
+def social(T: dict) -> str:
+    """The share card: the site's hero, stopped while the scan beam is half way down the mark."""
+    c = Canvas(1280, 640, "OpenFix: scanner findings in, verified fixes out.")
+    share_background(c, T)
+    mark(c, 72, 58, 78, T["tile"], T["tile_ink"])
+    c.text(171, 119, "OpenFix", 66, T["text"], weight=700, ls=-0.03)
+    lines = [("Scanner", "text"), ("findings in.", "text"), ("Verified", "lime"), ("fixes out.", "lime")]
+    for k, (s, col) in enumerate(lines):
+        c.text(70, 304 + k * 92, s, 86, T[col], weight=700, ls=-0.03)
+
+    # The tile: solid lime where the beam has been, dotted where it has not.
+    x, y, size, beam = 700, 60, 520, 325
+    c.defs.append(
+        f'<clipPath id="done"><rect x="{x - 60}" y="0" width="{size + 120}" height="{beam}"/></clipPath>'
+        f'<clipPath id="todo"><rect x="{x - 60}" y="{beam}" width="{size + 120}" height="{c.h - beam}"/></clipPath>'
+        '<filter id="glow8" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="8" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+        '<filter id="glow5" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+        '<filter id="glow20" filterUnits="userSpaceOnUse" x="600" y="200" width="680" height="250"><feGaussianBlur stdDeviation="16"/></filter>'
+        '<linearGradient id="beam"><stop offset="0" stop-color="#BEE1FF" stop-opacity="0"/><stop offset="0.5" stop-color="#D8EDFF"/><stop offset="1" stop-color="#BEE1FF" stop-opacity="0"/></linearGradient>'
+        f'<linearGradient id="proved" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{T["lime"]}" stop-opacity="0.02"/><stop offset="0.5" stop-color="{T["lime"]}" stop-opacity="0.14"/></linearGradient>'
     )
+    c.add('<g clip-path="url(#done)">')
+    c.rect(x, y, size, size, 138, "url(#proved)")
+    c.rect(x, y, size, size, 138, "none", T["lime"], 3.5, ' filter="url(#glow8)"')
+    c.add('</g><g clip-path="url(#todo)">')
+    c.rect(
+        x, y, size, size, 138, "none", "#A9A2D8", 3, ' stroke-dasharray="0.1 10" stroke-linecap="round" opacity="0.67"'
+    )
+    c.add("</g>")
+
+    # One square per finding. A fixed sequence keeps the image the same on every run.
+    seed = 11
+
+    def rnd() -> float:
+        nonlocal seed
+        seed = seed * 16807 % 2147483647
+        return seed / 2147483647
+
+    unit, pitch, dot = 11.2, 9.6, 7.4
+    ox, oy = x + size / 2 - 32 * unit, y + size / 2 - 31 * unit
+    fixed, waiting = [], []
+    for i in range(int(size / pitch) + 1):
+        for j in range(int(size / pitch) + 1):
+            px, py = x + i * pitch, y + j * pitch
+            if not in_mark((px - ox) / unit, (py - oy) / unit):
+                continue
+            px, py = px + (rnd() - 0.5) * 2.4, py + (rnd() - 0.5) * 2.4
+            pick = rnd()
+            if abs(py - beam) < 9:
+                fill, to = "#FBFFE6", fixed
+            elif py < beam:
+                fill, to = ("#E4FF7A" if pick < 0.14 else T["lime"]), fixed
+            else:
+                fill, to = (T["red"], T["red"], T["amber"], T["blue"])[int(pick * 4)], waiting
+            to.append(
+                f'<rect x="{f(px - dot / 2)}" y="{f(py - dot / 2)}" width="{dot}" height="{dot}" rx="2" fill="{fill}"/>'
+            )
+    c.add(f'<g opacity="0.92">{"".join(waiting)}</g><g filter="url(#glow5)">{"".join(fixed)}</g>')
+    for k in range(1, 9):
+        c.rect(x - 54, beam - k * 7, size + 108, 2.5, fill="url(#beam)", extra=f' opacity="{f(0.34 * (1 - k / 9))}"')
+    c.rect(x - 54, beam - 8, size + 108, 16, fill="url(#beam)", extra=' filter="url(#glow20)"')
+    c.rect(x - 54, beam - 2.5, size + 108, 5, fill="url(#beam)")
     return c.svg()
 
 
@@ -1176,7 +1230,8 @@ def main() -> None:
         print(f"wrote docs/assets/{fn} ({len(svg) / 1024:.0f} KB)")
     if "--png" in sys.argv:  # GitHub's social preview must be a PNG or JPG
         render_png(social(THEMES["dark"]), ASSETS / "social-preview.png", 1280, 640)
-        print("wrote docs/assets/social-preview.png")
+        shutil.copyfile(ASSETS / "social-preview.png", SITE_OG)
+        print("wrote docs/assets/social-preview.png and site/public/og.png")
 
 
 def render_png(svg: str, dest: Path, w: int, h: int) -> None:
